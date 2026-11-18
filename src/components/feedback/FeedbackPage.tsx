@@ -57,7 +57,7 @@ export function FeedbackPage({
   }
 
   return (
-    <div className="bg-bg flex min-h-screen flex-col">
+    <div className="bg-canvas flex min-h-screen flex-col">
       <div className="pt-safe-top flex items-center gap-3 px-4 py-4">
         <button
           type="button"

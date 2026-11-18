@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 
 export default function Header() {
   return (
-    <header className="border-border bg-bg sticky top-0 z-50 border-b">
+    <header className="border-border bg-canvas sticky top-0 z-50 border-b">
       <nav
         aria-label="Main navigation"
         className="mx-auto flex h-14 max-w-md items-center justify-between px-6"

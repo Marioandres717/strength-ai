@@ -22,7 +22,7 @@ export function DashboardPage({ data }: DashboardPageProps) {
   const [saving, setSaving] = useState(false)
   if (data.kind === "no_program") {
     return (
-      <div className="bg-bg min-h-screen">
+      <div className="bg-canvas min-h-screen">
         <div className="mx-auto flex max-w-md flex-col items-center justify-center px-6 py-24 text-center">
           <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
             No active program
@@ -99,7 +99,7 @@ export function DashboardPage({ data }: DashboardPageProps) {
   const programComplete = currentWeek > program.weeksTotal
 
   return (
-    <div className="bg-bg min-h-screen">
+    <div className="bg-canvas min-h-screen">
       <div className="mx-auto max-w-md px-6 pt-8 pb-16">
         {/* Program header */}
         <ProgramHeader

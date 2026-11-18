@@ -25,7 +25,7 @@ export function PlanPage({ data }: PlanPageProps) {
   const sessions = sessionsByWeek[selectedWeek] ?? []
 
   return (
-    <main className="bg-bg min-h-screen">
+    <main className="bg-canvas min-h-screen">
       <div className="mx-auto flex max-w-md flex-col gap-8 px-6 pt-8 pb-16">
         <section>
           <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">

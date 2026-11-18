@@ -363,7 +363,7 @@ export function OnboardingPage(): React.JSX.Element {
 
   if (step === "loading") {
     return (
-      <div className="bg-bg flex min-h-screen flex-col text-white">
+      <div className="bg-canvas flex min-h-screen flex-col text-white">
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-6 pb-10">
           <PlanGenerationScreen
             data={data}
@@ -386,7 +386,7 @@ export function OnboardingPage(): React.JSX.Element {
   })()
 
   return (
-    <div className="bg-bg flex min-h-screen flex-col text-white">
+    <div className="bg-canvas flex min-h-screen flex-col text-white">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-6 pb-32">
         {/* Nav bar */}
         <div className="mb-6 flex items-center gap-4">
@@ -454,7 +454,7 @@ export function OnboardingPage(): React.JSX.Element {
       </div>
 
       {/* Sticky bottom CTA */}
-      <div className="from-bg via-bg pointer-events-none fixed right-0 bottom-0 left-0 bg-gradient-to-t to-transparent px-6 pt-6 pb-8">
+      <div className="from-canvas via-canvas pointer-events-none fixed right-0 bottom-0 left-0 bg-gradient-to-t to-transparent px-6 pt-6 pb-8">
         <div className="pointer-events-auto mx-auto max-w-md">
           {step === 5 ? (
             <div className="flex flex-col gap-3">

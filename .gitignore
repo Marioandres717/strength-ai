@@ -28,3 +28,5 @@ on-demand-workout-recovery/
 
 # Storybook build output
 storybook-static/
+.pnpm-store/v11/
+.playwright-cli/

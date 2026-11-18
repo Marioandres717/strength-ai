@@ -258,7 +258,7 @@ export function SessionPage({
   }
 
   return (
-    <div className="bg-bg flex min-h-screen flex-col">
+    <div className="bg-canvas flex min-h-screen flex-col">
       <SessionHeader
         title={programName ?? title}
         currentExerciseIndex={currentExerciseIndex}
