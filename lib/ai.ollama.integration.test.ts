@@ -5,8 +5,13 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createWorkoutTestDb } from "../src/test/workoutDb"
-import { generateOnDemandWorkoutOperation } from "./onDemandWorkoutGeneration.server"
-import { onDemandWorkoutGenerationRequest } from "./schema"
+import {
+  generateOnDemandWorkoutOperation,
+  buildGenerationContext,
+  reconsiderationContext,
+  retryOnDemandWorkoutSaveOperation,
+} from "./onDemandWorkoutGeneration.server"
+import { onDemandWorkout, onDemandWorkoutGenerationRequest } from "./schema"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   adaptWeek,
@@ -20,6 +25,7 @@ let requests: unknown[]
 let status: number
 let body: string
 let stall: boolean
+let responses: { body?: string; status?: number; stall?: boolean }[]
 const input = { weekNumber: 1, sessions: [], logs: [], exerciseLibrary: [] }
 
 beforeEach(async () => {
@@ -32,6 +38,7 @@ beforeEach(async () => {
     },
   })
   stall = false
+  responses = []
   vi.stubEnv("AI_PROVIDER", "ollama")
   vi.stubEnv("ANTHROPIC_API_KEY", "")
   vi.stubEnv("OPENAI_API_KEY", "")
@@ -43,9 +50,12 @@ beforeEach(async () => {
       let received = ""
       for await (const chunk of req) received += String(chunk)
       requests.push(JSON.parse(received))
-      if (stall) return
-      res.writeHead(status, { "Content-Type": "application/json" })
-      res.end(body)
+      const next = responses.shift()
+      if (next?.stall ?? stall) return
+      res.writeHead(next?.status ?? status, {
+        "Content-Type": "application/json",
+      })
+      res.end(next?.body ?? body)
     })().catch(() => {
       res.writeHead(500)
       res.end()
@@ -64,6 +74,175 @@ afterEach(async () => {
 })
 
 describe("Ollama HTTP integration", () => {
+  it.each([
+    "workout",
+    "infeasible",
+    "invalid",
+    "malformed",
+    "http",
+    "timeout",
+    "save_pending",
+  ])("reconsiders infeasibility once: %s", async (outcome) => {
+    const db = createWorkoutTestDb()
+    const directory = mkdtempSync(join(tmpdir(), "ollama-reconsider-"))
+    try {
+      const chest = db.insertExercise({
+        name: "Barbell Bench Press",
+        movement: "push",
+        primaryMuscles: ["chest"],
+      })
+      const biceps = db.insertExercise({
+        name: "Bicep Curl",
+        movement: "isolation",
+        primaryMuscles: ["biceps"],
+      })
+      db.insertExercise({
+        name: "Cable Fly",
+        movement: "isolation",
+        equipment: ["cable machine"],
+      })
+      db.insertExercise({
+        name: "Back Squat",
+        movement: "squat",
+        primaryMuscles: ["quadriceps"],
+      })
+      const wrap = (result: unknown) =>
+        JSON.stringify({
+          done: true,
+          message: { content: JSON.stringify({ result }) },
+        })
+      const infeasible = {
+        status: "infeasible",
+        reasoning: "No suitable exercises.",
+      }
+      const workout = {
+        status: "workout",
+        title: "Chest and biceps",
+        focus: "hypertrophy",
+        reasoning: "A short session.",
+        resolvedConstraints: {
+          timeMinutes: 90,
+          equipment: ["barbell"],
+          focus: "hypertrophy",
+          energy: null,
+          soreness: null,
+        },
+        estimatedDurationSeconds: 500,
+        exercises: [
+          {
+            exerciseId: outcome === "invalid" ? "invented" : chest.id,
+            sets: 2,
+            repRange: "8-12",
+            loadKg: 0,
+            rirTarget: 2,
+            restSeconds: 60,
+            coachNote: "Control the movement.",
+          },
+          {
+            exerciseId: biceps.id,
+            sets: 2,
+            repRange: "8-12",
+            loadKg: 0,
+            rirTarget: 2,
+            restSeconds: 60,
+            coachNote: "Control the movement.",
+          },
+        ],
+      }
+      responses = [
+        { body: wrap(infeasible) },
+        outcome === "http"
+          ? { status: 500 }
+          : outcome === "timeout"
+            ? { stall: true }
+            : outcome === "malformed"
+              ? { body: "invalid JSON" }
+              : {
+                  body: JSON.stringify({
+                    done: true,
+                    message: {
+                      content: JSON.stringify({
+                        title: workout.title,
+                        reasoning: workout.reasoning,
+                        exercises:
+                          outcome === "infeasible" ? [] : workout.exercises,
+                      }),
+                    },
+                  }),
+                },
+      ]
+      if (outcome === "timeout") vi.stubEnv("OLLAMA_TIMEOUT_MS", "100")
+      if (outcome === "save_pending")
+        db.sqlite.exec(
+          "CREATE TRIGGER simulate_disk_failure BEFORE INSERT ON on_demand_workout BEGIN SELECT RAISE(FAIL, 'database locked'); END"
+        )
+      const request = {
+        requestId: crypto.randomUUID(),
+        prompt: "chest and biceps",
+        timeMinutes: 90,
+        equipment: ["barbell"],
+        focus: "hypertrophy" as const,
+        experience: "advanced" as const,
+      }
+      const context = buildGenerationContext(db.db, request)
+      expect(
+        reconsiderationContext(
+          { ...request, prompt: "chest and biceps but no curls" },
+          context
+        )
+      ).toEqual(context)
+      expect(
+        reconsiderationContext({ ...request, tweak: "Include squats" }, context)
+      ).toEqual(context)
+      const result = await generateOnDemandWorkoutOperation(
+        db.db,
+        request,
+        directory
+      )
+      expect(result.status).toBe(
+        outcome === "workout"
+          ? "saved"
+          : outcome === "save_pending"
+            ? "save_pending"
+            : "failed"
+      )
+      if (result.status === "saved")
+        expect(result.preview?.reasoning).toContain(
+          "shorter than the requested 90 minutes"
+        )
+      expect(requests).toHaveLength(2)
+      const second = requests[1] as { messages: { content: string }[] }
+      const reconsideration = JSON.parse(second.messages[1].content) as {
+        library: { name: string }[]
+      }
+      expect(reconsideration.library.map((entry) => entry.name)).toEqual(
+        expect.arrayContaining(["Barbell Bench Press", "Bicep Curl"])
+      )
+      expect(reconsideration.library.map((entry) => entry.name)).not.toContain(
+        "Cable Fly"
+      )
+      expect(reconsideration.library.map((entry) => entry.name)).not.toContain(
+        "Back Squat"
+      )
+      expect(
+        db.db.select().from(onDemandWorkoutGenerationRequest).all()
+      ).toHaveLength(1)
+      if (outcome === "save_pending") {
+        db.sqlite.exec("DROP TRIGGER simulate_disk_failure")
+        expect(
+          retryOnDemandWorkoutSaveOperation(db.db, request.requestId, directory)
+            .status
+        ).toBe("saved")
+      } else if (outcome !== "workout") {
+        expect(db.db.select().from(onDemandWorkout).all()).toHaveLength(0)
+      }
+      await generateOnDemandWorkoutOperation(db.db, request, directory)
+      expect(requests).toHaveLength(2)
+    } finally {
+      db.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
   it("saves local workouts and replays without redispatch or cloud keys", async () => {
     const db = createWorkoutTestDb()
     const directory = mkdtempSync(join(tmpdir(), "ollama-generation-"))

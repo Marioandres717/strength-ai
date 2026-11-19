@@ -141,6 +141,74 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     equipment: ["cable machine"],
   },
 
+  // Rep-based core movements
+  {
+    name: "Crunch",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Reverse Crunch",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Dead Bug",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Hanging Knee Raise",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["pull-up bar"],
+  },
+  {
+    name: "Cable Crunch",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Bicycle Crunch",
+    movement: "isolation",
+    primaryMuscles: ["abdominals", "obliques"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Lying Leg Raise",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Heel Tap",
+    movement: "isolation",
+    primaryMuscles: ["abdominals", "obliques"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Bird Dog",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Pallof Press",
+    movement: "isolation",
+    primaryMuscles: ["abdominals", "obliques"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Cable Woodchop",
+    movement: "isolation",
+    primaryMuscles: ["abdominals", "obliques"],
+    equipment: ["cable machine"],
+  },
+
   // Isolation
   {
     name: "Bicep Curl",

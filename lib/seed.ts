@@ -1,17 +1,25 @@
 import { exercises } from "../data/exercises"
 import { db } from "./db"
 import { exercise } from "./schema"
+import type { WorkoutDatabase } from "./onDemandWorkouts.server"
 
-export function seedExercises(): void {
-  const existing = db.select().from(exercise).limit(1).all()
-  if (existing.length > 0) return
+export function seedExercises(database: WorkoutDatabase = db): void {
+  const existing = new Set(
+    database
+      .select({ name: exercise.name })
+      .from(exercise)
+      .all()
+      .map((row) => row.name.toLowerCase())
+  )
+  const rows = exercises
+    .filter((entry) => !existing.has(entry.name.toLowerCase()))
+    .map((e) => ({
+      id: crypto.randomUUID(),
+      createdAt: new Date(),
+      ...e,
+    }))
 
-  const rows = exercises.map((e) => ({
-    id: crypto.randomUUID(),
-    createdAt: new Date(),
-    ...e,
-  }))
-
-  db.insert(exercise).values(rows).run()
+  if (!rows.length) return
+  database.insert(exercise).values(rows).run()
   console.warn(`Seeded ${rows.length} exercises.`)
 }

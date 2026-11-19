@@ -5,6 +5,7 @@ import type {
 import { constraintsSchema } from "../src/types/on-demand-workout"
 import {
   ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+  ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
   buildOnDemandWorkoutUserMessage,
 } from "./prompts"
 import Anthropic, {
@@ -20,6 +21,7 @@ import OpenAI, {
 } from "openai"
 import { zodTextFormat } from "openai/helpers/zod"
 import { z } from "zod"
+import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
 import {
   ADAPTATION_PROMPT,
   PLAN_GENERATION_PROMPT,
@@ -754,6 +756,22 @@ export async function swapExercise(input: SwapInput): Promise<SwapOutput> {
   }
 }
 
+const OnDemandExerciseSchema = z.object({
+  exerciseId: z.string().min(1),
+  sets: z.number().int().min(1).max(10),
+  repRange: z.string().regex(/^([1-9][0-9]?|100)-([1-9][0-9]?|100)$/),
+  loadKg: z.number().min(0).max(500),
+  rirTarget: z.number().int().min(0).max(5),
+  restSeconds: z.number().int().min(30).max(600),
+  coachNote: z.string().min(1).max(400),
+})
+
+const OnDemandReconsiderationSchema = z.object({
+  exercises: z.array(OnDemandExerciseSchema).max(12),
+  title: z.string().min(1).max(100),
+  reasoning: z.string().min(1).max(1000),
+})
+
 export const OnDemandWorkoutOutputSchema = z.object({
   result: z.discriminatedUnion("status", [
     z.object({
@@ -763,20 +781,7 @@ export const OnDemandWorkoutOutputSchema = z.object({
       reasoning: z.string().min(1).max(1000),
       resolvedConstraints: constraintsSchema,
       estimatedDurationSeconds: z.number().int().min(1).max(7200),
-      exercises: z
-        .array(
-          z.object({
-            exerciseId: z.string().min(1),
-            sets: z.number().int().min(1).max(10),
-            repRange: z.string().regex(/^([1-9][0-9]?|100)-([1-9][0-9]?|100)$/),
-            loadKg: z.number().min(0).max(500),
-            rirTarget: z.number().int().min(0).max(5),
-            restSeconds: z.number().int().min(30).max(600),
-            coachNote: z.string().min(1).max(400),
-          })
-        )
-        .min(1)
-        .max(12),
+      exercises: z.array(OnDemandExerciseSchema).min(1).max(12),
     }),
     z.object({
       status: z.literal("infeasible"),
@@ -787,13 +792,45 @@ export const OnDemandWorkoutOutputSchema = z.object({
 export type OnDemandWorkoutOutput = z.infer<
   typeof OnDemandWorkoutOutputSchema
 >["result"]
+
 export async function generateOnDemandWorkout(
   input: GenerateOnDemandWorkoutInput,
-  context: OnDemandWorkoutGenerationContext
+  context: OnDemandWorkoutGenerationContext,
+  reconsider = false
 ): Promise<OnDemandWorkoutOutput> {
   const aiProvider = getProvider()
   const start = Date.now()
   try {
+    if (reconsider) {
+      const draft = await aiProvider.generateObject({
+        systemPrompt: ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+        userPrompt: buildOnDemandWorkoutUserMessage(input, context),
+        schemaName: "on_demand_workout_reconsideration",
+        schema: OnDemandReconsiderationSchema,
+        maxOutputTokens: 4096,
+        maxRetries: 0,
+        timeout: 90000,
+      })
+      const result: OnDemandWorkoutOutput =
+        draft.exercises.length === 0
+          ? { status: "infeasible", reasoning: draft.reasoning }
+          : {
+              status: "workout",
+              ...draft,
+              focus: context.constraints.focus,
+              resolvedConstraints: context.constraints,
+              estimatedDurationSeconds: estimateOnDemandWorkoutDuration(
+                draft.exercises
+              ),
+            }
+      const validated = OnDemandWorkoutOutputSchema.parse({ result }).result
+      logSuccess(
+        "generateOnDemandWorkout",
+        Date.now() - start,
+        "validated response"
+      )
+      return validated
+    }
     const output = await aiProvider.generateObject({
       systemPrompt: ON_DEMAND_WORKOUT_GENERATION_PROMPT,
       userPrompt: buildOnDemandWorkoutUserMessage(input, context),

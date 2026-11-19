@@ -37,6 +37,8 @@ export type GenerateOnDemandWorkoutInput = z.infer<
 >
 
 export interface OnDemandWorkoutGenerationContext {
+  selectionPolicyVersion?: 1
+  validationErrors?: string[]
   constraints: ResolvedOnDemandWorkoutConstraints
   profile: { experience: string; units: "kg" | "lbs"; directives: string }
   library: ExerciseInfo[]

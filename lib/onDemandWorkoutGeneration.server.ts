@@ -48,6 +48,11 @@ import {
   writeGenerationReceipt,
 } from "./onDemandWorkoutRecovery.server"
 import type { GenerationReceipt } from "./onDemandWorkoutRecovery.server"
+import {
+  eligibleSelection,
+  selectionAvailabilityErrors,
+  validateSelection,
+} from "./onDemandSelectionPolicy"
 
 function quotaDay(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -83,6 +88,48 @@ function hashInput(input: GenerateOnDemandWorkoutInput) {
       })
     )
     .digest("hex")
+}
+
+// Narrow only plain lists of known muscle groups; keep the full library for
+// free-form requests, where other words may express important constraints.
+export function reconsiderationContext(
+  input: GenerateOnDemandWorkoutInput,
+  context: OnDemandWorkoutGenerationContext
+): OnDemandWorkoutGenerationContext {
+  if (input.tweak) return context
+  const groups = input.prompt
+    .toLowerCase()
+    .split(/\s*(?:,|\band\b)\s*/)
+    .map((group) => group.trim())
+  if (
+    !groups.length ||
+    groups.some((group) => !/^[a-z]+(?: [a-z]+)*$/.test(group))
+  )
+    return context
+  const matches = (muscle: string, group: string) =>
+    muscle.toLowerCase().split(/\s+/).includes(group)
+  if (
+    groups.some(
+      (group) =>
+        !context.library.some((exercise) =>
+          exercise.primaryMuscles.some((muscle) => matches(muscle, group))
+        )
+    )
+  )
+    return context
+  const library = context.library.filter((exercise) =>
+    exercise.primaryMuscles.some((muscle) =>
+      groups.some((group) => matches(muscle, group))
+    )
+  )
+  const baselines = Object.fromEntries(
+    library.flatMap((exercise) =>
+      context.baselines[exercise.id]
+        ? [[exercise.id, context.baselines[exercise.id]]]
+        : []
+    )
+  )
+  return { ...context, library, baselines }
 }
 
 export function buildGenerationContext(
@@ -159,7 +206,7 @@ export function buildGenerationContext(
   const units = input.units ?? profile?.units ?? "kg"
   const baselines: OnDemandWorkoutGenerationContext["baselines"] =
     Object.fromEntries(
-      library.slice(0, 35).map((e) => [
+      library.map((e) => [
         e.id,
         suggestLoad({
           baselineKg: onDemandWorkoutLoadEstimates[e.name],
@@ -226,6 +273,7 @@ export function buildGenerationContext(
       nextPlannedSession = `Next planned: ${next.dayLabel} (${next.focus}), week ${next.weekNumber}`
   }
   const context: OnDemandWorkoutGenerationContext = {
+    selectionPolicyVersion: 1,
     constraints,
     profile: {
       experience: input.experience ?? profile?.experience ?? "beginner",
@@ -294,11 +342,13 @@ export function getOnDemandWorkoutGenerationOperation(
   return fail(
     requestId,
     request.errorCode ?? "FAILED",
-    request.errorCode === "DURATION"
-      ? "The generated workout exceeds the time budget. The attempt was used; start a new generation to try again."
-      : request.errorCode === "LOCAL_PROVIDER"
-        ? "Local generation failed. Check that Ollama is running, the configured model is installed, and the local timeout is sufficient before starting a new request."
-        : "The workout could not be generated or validated. Start a new request to try again.",
+    request.errorCode?.startsWith("POLICY:")
+      ? request.errorCode.slice(7)
+      : request.errorCode === "DURATION"
+        ? "The generated workout exceeds the time budget. The attempt was used; start a new generation to try again."
+        : request.errorCode === "LOCAL_PROVIDER"
+          ? "Local generation failed. Check that Ollama is running, the configured model is installed, and the local timeout is sufficient before starting a new request."
+          : "The workout could not be generated or validated. Start a new request to try again.",
     request.callStartedAt !== null
   )
 }
@@ -321,8 +371,23 @@ export function finalizeGenerationReceipt(
     const output = OnDemandWorkoutOutputSchema.parse({
       result: receipt.response,
     }).result
-    if (output.status === "infeasible") throw new Error("No feasible workout.")
+    if (output.status === "infeasible") {
+      if (request.context.selectionPolicyVersion === 1)
+        errorCode = `POLICY:No suitable workout could be generated. ${output.reasoning}`
+      throw new Error("No feasible workout.")
+    }
     const context = request.context
+    if (context.selectionPolicyVersion === 1) {
+      const errors = validateSelection(
+        request.input,
+        context.library,
+        output.exercises
+      )
+      if (errors.length) {
+        errorCode = `POLICY:${errors.join(" ")}`
+        throw new Error("Exercise selection does not satisfy the request.")
+      }
+    }
     const expected = context.constraints,
       actual = output.resolvedConstraints
     if (
@@ -423,7 +488,10 @@ export function finalizeGenerationReceipt(
           constraints: expected,
           focus: output.focus,
           estimatedDurationSeconds: duration,
-          reasoning: output.reasoning,
+          reasoning:
+            duration < expected.timeMinutes * 60 * 0.8
+              ? `Estimated ${Math.ceil(duration / 60)} minutes, shorter than the requested ${expected.timeMinutes} minutes. ${output.reasoning}`
+              : output.reasoning,
           editKind: "generated",
         })
         .run()
@@ -524,13 +592,18 @@ export async function generateOnDemandWorkoutOperation(
   try {
     context = buildGenerationContext(database, input)
     preflightRecovery(directory)
-  } catch {
+  } catch (error) {
     return fail(
       input.requestId,
       "PRE_DISPATCH",
-      "Check experience, equipment, prompt length and server recovery storage before trying again."
+      error instanceof Error
+        ? error.message
+        : "Check experience, equipment, prompt length and server recovery storage before trying again."
     )
   }
+  const availabilityErrors = selectionAvailabilityErrors(input, context.library)
+  if (availabilityErrors.length)
+    return fail(input.requestId, "PRE_DISPATCH", availabilityErrors.join(" "))
   const reservation = database.transaction((tx) => {
     const duplicate = tx
       .select()
@@ -589,9 +662,40 @@ export async function generateOnDemandWorkoutOperation(
     })
     .where(eq(requests.id, input.requestId))
     .run()
-  let response: unknown
+  let response: Awaited<ReturnType<typeof generateOnDemandWorkout>>
   try {
     response = await generateOnDemandWorkout(input, context)
+    const selectionErrors =
+      response.status === "workout"
+        ? validateSelection(input, context.library, response.exercises)
+        : []
+    if (
+      (resolveAIProvider() === "ollama" && response.status === "infeasible") ||
+      selectionErrors.length
+    ) {
+      console.warn("[AI] on-demand infeasibility reconsideration started")
+      const eligibleContext = reconsiderationContext(input, {
+        ...context,
+        validationErrors: selectionErrors,
+        library: eligibleSelection(input, context.library),
+      })
+      eligibleContext.baselines = Object.fromEntries(
+        eligibleContext.library.flatMap((entry) =>
+          eligibleContext.baselines[entry.id]
+            ? [[entry.id, eligibleContext.baselines[entry.id]]]
+            : []
+        )
+      )
+      try {
+        response = await generateOnDemandWorkout(input, eligibleContext, true)
+        console.warn(
+          `[AI] on-demand infeasibility reconsideration: ${response.status}`
+        )
+      } catch (error) {
+        console.warn("[AI] on-demand infeasibility reconsideration failed")
+        throw error
+      }
+    }
   } catch {
     database
       .update(requests)

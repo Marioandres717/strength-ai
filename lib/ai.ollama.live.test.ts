@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { readFileSync } from "node:fs"
 import {
   adaptWeek,
   generateOnDemandWorkout,
@@ -9,6 +10,13 @@ import {
 } from "./ai"
 import type { ExerciseLibraryEntry } from "./ai"
 import type { OnDemandWorkoutGenerationContext } from "../src/types/on-demand-workout"
+import type { GenerationReceipt } from "./onDemandWorkoutRecovery.server"
+import {
+  finalizeGenerationReceipt,
+  reconsiderationContext,
+} from "./onDemandWorkoutGeneration.server"
+import { onDemandWorkoutGenerationRequest } from "./schema"
+import { createWorkoutTestDb } from "../src/test/workoutDb"
 
 const library: ExerciseLibraryEntry[] = [
   {
@@ -45,6 +53,13 @@ const library: ExerciseLibraryEntry[] = [
     movement: "isolation",
     primaryMuscles: ["biceps"],
     equipment: ["barbell"],
+  },
+  {
+    id: "bench",
+    name: "Barbell Bench Press",
+    movement: "push",
+    primaryMuscles: ["chest"],
+    equipment: ["barbell", "rack"],
   },
 ]
 const equipment = ["barbell", "rack"]
@@ -173,6 +188,106 @@ describe.skipIf(process.env.RUN_OLLAMA_AI_SMOKE !== "1")(
           library.some((entry) => entry.name === candidate.exerciseName)
         ).toBe(true)
     }, 310000)
+    it.each([
+      ["chest and biceps", 90, equipment, library, "workout"],
+      [
+        "Only heavy barbell back squats. Do not substitute. I have no equipment.",
+        10,
+        [],
+        [],
+        "infeasible",
+      ],
+    ] as const)(
+      "reconsiders %s",
+      async (prompt, timeMinutes, available, entries, expected) => {
+        const result = await generateOnDemandWorkout(
+          {
+            requestId: crypto.randomUUID(),
+            prompt,
+            timeMinutes,
+            equipment: [...available],
+            experience: "advanced",
+          },
+          {
+            ...context,
+            library: [...entries],
+            constraints: {
+              ...context.constraints,
+              timeMinutes,
+              equipment: [...available],
+            },
+          },
+          true
+        )
+        expect(result.status).toBe(expected)
+        if (result.status === "workout") {
+          expect(result.exercises.length).toBeGreaterThan(0)
+          for (const exercise of result.exercises)
+            expect(
+              entries.some((entry) => entry.id === exercise.exerciseId)
+            ).toBe(true)
+        }
+      },
+      310000
+    )
+    it.skipIf(!process.env.OLLAMA_RECEIPT_PATH)(
+      "reconsiders the supplied recovery receipt",
+      async () => {
+        const path = process.env.OLLAMA_RECEIPT_PATH
+        if (!path) throw new Error("OLLAMA_RECEIPT_PATH is required")
+        const receipt = JSON.parse(
+          readFileSync(path, "utf8")
+        ) as GenerationReceipt
+        const result = await generateOnDemandWorkout(
+          receipt.input,
+          reconsiderationContext(receipt.input, receipt.context),
+          true
+        )
+        expect(
+          result.status,
+          result.status === "infeasible" ? result.reasoning : ""
+        ).toBe("workout")
+        if (result.status !== "workout") return
+        expect(result.estimatedDurationSeconds).toBeLessThanOrEqual(
+          receipt.context.constraints.timeMinutes * 60
+        )
+        const selected = result.exercises.map((exercise) =>
+          receipt.context.library.find(
+            (entry) => entry.id === exercise.exerciseId
+          )
+        )
+        expect(selected.every(Boolean)).toBe(true)
+        const muscles = selected.flatMap((entry) => entry?.primaryMuscles ?? [])
+        expect(muscles.some((muscle) => muscle.includes("chest"))).toBe(true)
+        expect(muscles).toContain("biceps")
+        const database = createWorkoutTestDb()
+        try {
+          for (const exercise of receipt.context.library)
+            database.insertExercise(exercise)
+          database.db
+            .insert(onDemandWorkoutGenerationRequest)
+            .values({
+              id: receipt.requestId,
+              requestHash: receipt.requestHash,
+              input: receipt.input,
+              context: receipt.context,
+              status: "calling",
+              quotaDay: "2026-01-01",
+              updatedAt: new Date(),
+            })
+            .run()
+          expect(
+            finalizeGenerationReceipt(database.db, {
+              ...receipt,
+              response: result,
+            }).status
+          ).toBe("saved")
+        } finally {
+          database.close()
+        }
+      },
+      310000
+    )
     it.each([
       ["normal", "A balanced 30 minute workout", 30, equipment, library],
       [

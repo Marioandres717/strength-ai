@@ -124,6 +124,74 @@ async function generate() {
 }
 
 describe("generation with real SQLite and the Anthropic boundary", () => {
+  it.each([true, false])(
+    "corrects a core mismatch once (success: %s) and replays without redispatch",
+    async (success) => {
+      const leg = context.insertExercise({
+        name: "Back Squat",
+        primaryMuscles: ["quadriceps"],
+      })
+      const core = context.insertExercise({
+        name: "Reverse Crunch",
+        movement: "isolation",
+        primaryMuscles: ["abdominals"],
+        equipment: ["barbell"],
+      })
+      const request = { ...input(), prompt: "abs workout" }
+      const first = output(leg.id)
+      const corrected = output(success ? core.id : leg.id)
+      parse
+        .mockResolvedValueOnce({ parsed_output: { result: first } })
+        .mockResolvedValueOnce({
+          parsed_output: {
+            title: corrected.title,
+            reasoning: corrected.reasoning,
+            exercises: corrected.exercises,
+          },
+        })
+      const result = await generateOnDemandWorkoutOperation(
+        context.db,
+        request,
+        directory
+      )
+      expect(result.status).toBe(success ? "saved" : "failed")
+      expect(parse).toHaveBeenCalledTimes(2)
+      const second = JSON.stringify(parse.mock.calls[1])
+      expect(second).toContain("Missing exercise directly targeting core")
+      await generateOnDemandWorkoutOperation(context.db, request, directory)
+      expect(parse).toHaveBeenCalledTimes(2)
+    }
+  )
+  it("explains an incompatible sore focus before dispatch", async () => {
+    context.insertExercise({
+      name: "Back Squat",
+      primaryMuscles: ["quadriceps"],
+    })
+    const result = await generateOnDemandWorkoutOperation(
+      context.db,
+      { ...input(), prompt: "legs", soreness: "legs sore" },
+      directory
+    )
+    expect(result.status).toBe("failed")
+    if (result.status === "failed")
+      expect(result.reason).toContain("Cannot satisfy legs focus")
+    expect(parse).not.toHaveBeenCalled()
+  })
+  it("does not reconsider an infeasible cloud response", async () => {
+    context.insertExercise()
+    parse.mockResolvedValue({
+      parsed_output: {
+        result: { status: "infeasible", reasoning: "No suitable exercise." },
+      },
+    })
+    const request = input()
+    expect(
+      (await generateOnDemandWorkoutOperation(context.db, request, directory))
+        .status
+    ).toBe("failed")
+    await generateOnDemandWorkoutOperation(context.db, request, directory)
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
   it("routes to OpenAI with its configured model and one 90-second attempt", async () => {
     vi.stubEnv("AI_PROVIDER", "openai")
     vi.stubEnv("OPENAI_API_KEY", "test-key")
@@ -295,6 +363,41 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
     ).toBe("saved")
     expect(parse).toHaveBeenCalledTimes(1)
   })
+  it.each([true, false])(
+    "revalidates recovered receipts according to policy version (versioned: %s)",
+    async (versioned) => {
+      const ex = context.insertExercise()
+      parse.mockResolvedValue({ parsed_output: { result: output(ex.id) } })
+      context.sqlite.exec(
+        "CREATE TRIGGER simulate_disk_failure BEFORE INSERT ON on_demand_workout BEGIN SELECT RAISE(FAIL, 'database locked'); END"
+      )
+      const request = input()
+      expect(
+        (await generateOnDemandWorkoutOperation(context.db, request, directory))
+          .status
+      ).toBe("save_pending")
+      context.sqlite.exec("DROP TRIGGER simulate_disk_failure")
+      const row = context.db
+        .select()
+        .from(onDemandWorkoutGenerationRequest)
+        .get()!
+      const captured = { ...row.context }
+      if (!versioned) delete captured.selectionPolicyVersion
+      context.db
+        .update(onDemandWorkoutGenerationRequest)
+        .set({ input: { ...row.input, prompt: "core" }, context: captured })
+        .where(eq(onDemandWorkoutGenerationRequest.id, row.id))
+        .run()
+      expect(
+        retryOnDemandWorkoutSaveOperation(
+          context.db,
+          request.requestId,
+          directory
+        ).status
+      ).toBe(versioned ? "failed" : "saved")
+      expect(parse).toHaveBeenCalledTimes(1)
+    }
+  )
   it("enforces dispatched quota across failed requests and preserves unknown outcomes on restart", async () => {
     context.insertExercise()
     parse.mockRejectedValue(new Error("timeout"))
