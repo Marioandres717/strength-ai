@@ -21,7 +21,7 @@ All four generation operations now use Ollama without cloud keys. The adapter se
 
 During generation, run `ollama ps` to check GPU residency and `nvidia-smi` to check GPU memory use. Keep the PC awake. Cold requests include loading the model. The five-minute timeout applies to every local request; cloud on-demand requests retain their 90-second deadline. A timeout or invalid response does not trigger an automatic retry or paid fallback.
 
-The on-demand daily cap remains five dispatched attempts by default, configurable through `ON_DEMAND_WORKOUT_DAILY_CAP`. Dispatched failures count; replaying a request ID does not dispatch again. An unavailable server or missing model produces an actionable error; models are never downloaded by the app.
+The on-demand daily cap remains five dispatched attempts by default, configurable through `ON_DEMAND_WORKOUT_DAILY_CAP`. Set `ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP=true` in your local environment and restart the server to bypass the cap. Dispatched failures count; replaying a request ID does not dispatch again. An unavailable server or missing model produces an actionable error; models are never downloaded by the app.
 
 Native `pnpm dev` on the same PC is the supported starting point. Inside Docker, `127.0.0.1` refers to the container. Host Ollama access requires a separate Docker host address and deliberate host binding/firewall configuration; do not expose an unauthenticated Ollama endpoint publicly. Hosted-to-PC networking is outside this setup.
 

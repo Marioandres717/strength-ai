@@ -8,6 +8,10 @@ const ServerEnvironmentSchema = z.object({
     .min(1)
     .max(100)
     .default(5),
+  ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   APP_TIMEZONE: z
     .string()
     .default("America/Regina")
@@ -24,6 +28,8 @@ const ServerEnvironmentSchema = z.object({
 const parsedEnvironment = ServerEnvironmentSchema.parse({
   DATABASE_PATH: process.env.DATABASE_PATH,
   ON_DEMAND_WORKOUT_DAILY_CAP: process.env.ON_DEMAND_WORKOUT_DAILY_CAP,
+  ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP:
+    process.env.ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP,
   APP_TIMEZONE: process.env.APP_TIMEZONE,
 })
 
@@ -31,4 +37,6 @@ const parsedEnvironment = ServerEnvironmentSchema.parse({
 export const databasePath = parsedEnvironment.DATABASE_PATH
 export const onDemandWorkoutDailyCap =
   parsedEnvironment.ON_DEMAND_WORKOUT_DAILY_CAP
+export const onDemandWorkoutDisableDailyCap =
+  parsedEnvironment.ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP
 export const appTimezone = parsedEnvironment.APP_TIMEZONE

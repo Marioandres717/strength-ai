@@ -11,7 +11,11 @@ import {
   buildOnDemandWorkoutUserMessage,
   ON_DEMAND_WORKOUT_GENERATION_PROMPT,
 } from "./prompts"
-import { appTimezone, onDemandWorkoutDailyCap } from "./env"
+import {
+  appTimezone,
+  onDemandWorkoutDailyCap,
+  onDemandWorkoutDisableDailyCap,
+} from "./env"
 import {
   exercise,
   onDemandWorkout,
@@ -615,6 +619,7 @@ export async function generateOnDemandWorkoutOperation(
     if (rows.some((r) => r.status === "calling" || r.status === "reserved"))
       return "busy"
     if (
+      !onDemandWorkoutDisableDailyCap &&
       rows.filter(
         (r) =>
           r.quotaDay === quotaDay() &&

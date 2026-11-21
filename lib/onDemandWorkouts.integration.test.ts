@@ -424,6 +424,29 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
       getOnDemandWorkoutGenerationOperation(context.db, row.id).status
     ).toBe("unknown")
   })
+  it("bypasses the daily cap when explicitly disabled while recording attempts", async () => {
+    vi.stubEnv("ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP", "true")
+    vi.resetModules()
+    const { generateOnDemandWorkoutOperation: generateUncapped } =
+      await import("./onDemandWorkoutGeneration.server")
+    context.insertExercise()
+    parse.mockRejectedValue(new Error("timeout"))
+    const request = input()
+    for (let i = 0; i < 6; i++) {
+      expect(
+        await generateUncapped(
+          context.db,
+          i === 0 ? request : input(),
+          directory
+        )
+      ).toMatchObject({ status: "failed", code: "PROVIDER" })
+    }
+    await generateUncapped(context.db, request, directory)
+    expect(parse).toHaveBeenCalledTimes(6)
+    expect(
+      context.db.select().from(onDemandWorkoutGenerationRequest).all()
+    ).toHaveLength(6)
+  })
 })
 
 describe("immutable runs and program isolation", () => {
