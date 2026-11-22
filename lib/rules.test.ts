@@ -1,11 +1,74 @@
 import { describe, it, expect } from "vitest"
 import {
   computeProgression,
+  missingSessionCoverage,
+  sessionCoverageTargets,
   parseRepRangeUpper,
   parseRepRangeLower,
   type ExercisePrescription,
   type SetRecord,
 } from "./rules"
+
+describe("session coverage", () => {
+  const exercises = [
+    { movement: "squat", primaryMuscles: ["quadriceps", "glutes"] },
+    { movement: "push", primaryMuscles: ["chest", "triceps"] },
+    { movement: "pull", primaryMuscles: ["lats", "biceps"] },
+  ]
+
+  it("accepts compound exercises covering all major areas", () => {
+    expect(missingSessionCoverage("Full-Body A", exercises)).toEqual([])
+  })
+  it("finds missing lower body and a meaningful upper pull", () => {
+    expect(
+      missingSessionCoverage("Total Body", [
+        exercises[1],
+        { movement: "pull", primaryMuscles: ["rear delts"] },
+      ])
+    ).toEqual(["quadriceps", "hamstrings or glutes", "upper-body pull"])
+  })
+  it("checks upper sessions for both pressing and pulling", () => {
+    expect(missingSessionCoverage("Upper A", [exercises[1]])).toEqual([
+      "upper-body pull",
+    ])
+    expect(
+      missingSessionCoverage("Upper A", [exercises[1], exercises[2]])
+    ).toEqual([])
+  })
+  it("does not mistake an overhead press for chest coverage", () => {
+    expect(
+      missingSessionCoverage("Whole Body", [
+        exercises[0],
+        { movement: "push", primaryMuscles: ["front delts", "triceps"] },
+        exercises[2],
+      ])
+    ).toEqual(["chest-focused upper-body push"])
+  })
+  it.each([
+    ["Lower A", ["quadriceps", "posterior"]],
+    ["Leg Day", ["quadriceps", "posterior"]],
+    ["Lower Push", ["quadriceps"]],
+    ["Lower Pull", ["posterior"]],
+    ["Push A", ["push"]],
+    ["Upper Pull", ["pull"]],
+    ["Chest and Triceps", ["chest", "triceps"]],
+    ["Arms and Abs", ["biceps", "core", "triceps"]],
+    ["Quads and Hamstrings", ["quadriceps", "hamstrings"]],
+    ["Glutes and Calves", ["glutes", "calves"]],
+    ["Strength A", []],
+  ])("recognizes the targets for %s", (label, expected) => {
+    expect(sessionCoverageTargets(label)).toEqual([...expected].sort())
+  })
+  it("finds missing targets in muscle-specific sessions", () => {
+    expect(missingSessionCoverage("Chest and Back", [exercises[1]])).toEqual([
+      "back",
+    ])
+    expect(missingSessionCoverage("Legs", [exercises[2]])).toEqual([
+      "hamstrings or glutes",
+      "quadriceps",
+    ])
+  })
+})
 
 const basePrescription: ExercisePrescription = {
   plannedExerciseId: "pe-1",

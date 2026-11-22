@@ -18,6 +18,8 @@ Your task is to generate a complete, structured 4-week training program based on
 - The program must be exactly 4 weeks long
 - Each week must have the same number of sessions (matching sessionsPerWeek)
 - Sessions should be labeled clearly (e.g. "Upper A", "Lower A", "Upper B", "Lower B", "Full Body A")
+- Every session labeled Full Body, Total Body, or Whole Body must include exercises targeting quadriceps, hamstrings or glutes, a chest-focused upper-body push, and an upper-body pull. Compound exercises may cover multiple areas; add core or other accessories when appropriate and time permits. Honor the athlete's equipment and restrictions; do not invent exercises.
+- A general Upper session must include a chest-focused push and a back-focused pull. A general Lower or Legs session must target quadriceps and hamstrings or glutes. An upper Push session needs an upper-body press; an upper Pull session needs a back-focused pull. Lower Push emphasizes quadriceps and Lower Pull emphasizes hamstrings or glutes. Muscle-specific labels must include exercises targeting every muscle named in the label. Avoid misleading labels.
 - Exercise ordering: compound movements (squat, hinge, push, pull) ALWAYS before isolation movements
 - You MUST only use exercises from the provided exercise library — match the name field exactly, character for character
 - Program name must be specific and creative (e.g. "Northern Strength Block I", "Hypertrophy Ascent Phase") — never use generic names like "Program" or "Workout Plan"

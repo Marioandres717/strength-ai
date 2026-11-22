@@ -76,6 +76,172 @@ afterEach(async () => {
 
 describe("Ollama HTTP integration", () => {
   it.each([
+    ["Upper", "Press", "Row"],
+    ["Lower", "Leg Extension", "Leg Curl"],
+    ["Chest and Back", "Press", "Row"],
+  ])("repairs missing targets in %s sessions", async (label, first, second) => {
+    const library = [
+      {
+        id: "press",
+        name: "Press",
+        movement: "push" as const,
+        primaryMuscles: ["chest"],
+        equipment: [],
+      },
+      {
+        id: "row",
+        name: "Row",
+        movement: "pull" as const,
+        primaryMuscles: ["back"],
+        equipment: [],
+      },
+      {
+        id: "extension",
+        name: "Leg Extension",
+        movement: "isolation" as const,
+        primaryMuscles: ["quadriceps"],
+        equipment: [],
+      },
+      {
+        id: "curl",
+        name: "Leg Curl",
+        movement: "hinge" as const,
+        primaryMuscles: ["hamstrings"],
+        equipment: [],
+      },
+    ]
+    const prescription = (exerciseName: string) => ({
+      exerciseName,
+      orderIndex: 0,
+      sets: 3,
+      repRange: "6-8",
+      loadKg: 0,
+      rirTarget: 2,
+      restSeconds: 90,
+      coachNote: "Move smoothly.",
+    })
+    const plan = (names: string[]) => ({
+      program: {
+        name: "Training",
+        weeksTotal: 4,
+        sessionsPerWeek: 1,
+        aiRationale: "Build strength.",
+      },
+      weeks: Array.from({ length: 4 }, (_, index) => ({
+        weekNumber: index + 1,
+        sessions: [
+          {
+            dayLabel: label,
+            focus: "mixed",
+            exercises: names.map(prescription),
+          },
+        ],
+      })),
+    })
+    const response = (value: unknown) => ({
+      body: JSON.stringify({
+        done: true,
+        message: { content: JSON.stringify(value) },
+      }),
+    })
+    responses = [response(plan([first])), response(plan([first, second]))]
+    const result = await generatePlan({
+      goal: "strength",
+      experience: "beginner",
+      equipment: [],
+      sessionsPerWeek: 1,
+      sessionLengthMin: 45,
+      exerciseLibrary: library,
+    })
+    expect(result.weeks[0].sessions[0].exercises).toHaveLength(2)
+    expect(requests).toHaveLength(2)
+  })
+  it.each(["corrected", "still incomplete", "relabeled"])(
+    "reconsiders incomplete full-body sessions: %s",
+    async (outcome) => {
+      const library = [
+        {
+          id: "squat",
+          name: "Back Squat",
+          movement: "squat" as const,
+          primaryMuscles: ["quadriceps", "glutes"],
+          equipment: [],
+        },
+        {
+          id: "push",
+          name: "Push-Ups",
+          movement: "push" as const,
+          primaryMuscles: ["chest"],
+          equipment: [],
+        },
+        {
+          id: "pull",
+          name: "Row",
+          movement: "pull" as const,
+          primaryMuscles: ["lats"],
+          equipment: [],
+        },
+      ]
+      const prescription = (exerciseName: string) => ({
+        exerciseName,
+        orderIndex: 0,
+        sets: 3,
+        repRange: "6-8",
+        loadKg: 0,
+        rirTarget: 2,
+        restSeconds: 90,
+        coachNote: "Move smoothly.",
+      })
+      const plan = (names: string[], dayLabel = "Full Body") => ({
+        program: {
+          name: "Training",
+          weeksTotal: 4,
+          sessionsPerWeek: 1,
+          aiRationale: "Build strength.",
+        },
+        weeks: Array.from({ length: 4 }, (_, index) => ({
+          weekNumber: index + 1,
+          sessions: [
+            { dayLabel, focus: "mixed", exercises: names.map(prescription) },
+          ],
+        })),
+      })
+      const response = (value: unknown) => ({
+        body: JSON.stringify({
+          done: true,
+          message: { content: JSON.stringify(value) },
+        }),
+      })
+      responses = [
+        response(plan(["Push-Ups", "Row"])),
+        response(
+          outcome === "corrected"
+            ? plan(["Back Squat", "Push-Ups", "Row"])
+            : plan(
+                ["Push-Ups", "Row"],
+                outcome === "relabeled" ? "Upper" : "Full Body"
+              )
+        ),
+      ]
+      const result = generatePlan({
+        goal: "strength",
+        experience: "beginner",
+        equipment: [],
+        sessionsPerWeek: 1,
+        sessionLengthMin: 45,
+        exerciseLibrary: library,
+      })
+      if (outcome === "corrected")
+        expect(
+          (await result).weeks[0].sessions[0].exercises[0].exerciseName
+        ).toBe("Back Squat")
+      else
+        await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
+      expect(requests).toHaveLength(2)
+      expect(JSON.stringify(requests[1])).toContain("quadriceps")
+    }
+  )
+  it.each([
     "valid",
     "missing session",
     "empty session",

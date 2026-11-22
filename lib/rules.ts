@@ -101,3 +101,100 @@ export function computeProgression(
 export function canApplyProgramRules(sourceKind: string): boolean {
   return sourceKind === "planned"
 }
+
+type CoverageTarget =
+  | "quadriceps"
+  | "posterior"
+  | "hamstrings"
+  | "glutes"
+  | "calves"
+  | "chestPush"
+  | "push"
+  | "pull"
+  | "chest"
+  | "back"
+  | "shoulders"
+  | "biceps"
+  | "triceps"
+  | "core"
+
+/** Infer coverage only from explicit session labels; unrecognized labels are left alone. */
+export function sessionCoverageTargets(dayLabel: string): CoverageTarget[] {
+  const label = dayLabel.toLowerCase()
+  const has = (pattern: RegExp) => pattern.test(label)
+  const targets = new Set<CoverageTarget>()
+  if (has(/\b(full|total|whole)[\s-]*body\b/)) {
+    return ["quadriceps", "posterior", "chestPush", "pull"]
+  }
+  const lower = has(/\b(lower|legs?|leg day)\b/)
+  const upper = has(/\bupper\b/)
+  const push = has(/\bpush\b/)
+  const pull = has(/\bpull\b/)
+  if (lower) {
+    if (!pull || push) targets.add("quadriceps")
+    if (!push || pull) targets.add("posterior")
+  }
+  if (!lower && (push || (upper && !pull)))
+    targets.add(upper && !push && !pull ? "chestPush" : "push")
+  if (!lower && (pull || (upper && !push))) targets.add("pull")
+  if (has(/\bchest\b/)) targets.add("chest")
+  if (has(/\bback\b/)) targets.add("back")
+  if (has(/\bshoulders?\b/)) targets.add("shoulders")
+  if (has(/\bbiceps\b/)) targets.add("biceps")
+  if (has(/\btriceps\b/)) targets.add("triceps")
+  if (has(/\barms?\b/)) {
+    targets.add("biceps")
+    targets.add("triceps")
+  }
+  if (has(/\b(core|abs|abdominals)\b/)) targets.add("core")
+  if (has(/\b(quadriceps|quads?)\b/)) targets.add("quadriceps")
+  if (has(/\bhamstrings?\b/)) targets.add("hamstrings")
+  if (has(/\bglutes?\b/)) targets.add("glutes")
+  if (has(/\b(calves|calf)\b/)) targets.add("calves")
+  return [...targets].sort()
+}
+
+/** Check that an explicitly named session targets the corresponding muscles. */
+export function missingSessionCoverage(
+  dayLabel: string,
+  exercises: { movement: string; primaryMuscles: string[] }[]
+): string[] {
+  const muscles = new Set(
+    exercises.flatMap((exercise) =>
+      exercise.primaryMuscles.map((muscle) => muscle.toLowerCase())
+    )
+  )
+  const hasAny = (names: string[]) => names.some((name) => muscles.has(name))
+  const hasMuscle = (pattern: RegExp) =>
+    [...muscles].some((muscle) => pattern.test(muscle))
+  const movementTargets = (movement: string, pattern: RegExp) =>
+    exercises.some(
+      (exercise) =>
+        exercise.movement === movement &&
+        exercise.primaryMuscles.some((muscle) =>
+          pattern.test(muscle.toLowerCase())
+        )
+    )
+  const checks: Record<CoverageTarget, [boolean, string]> = {
+    quadriceps: [hasAny(["quadriceps", "quads"]), "quadriceps"],
+    posterior: [hasAny(["hamstrings", "glutes"]), "hamstrings or glutes"],
+    hamstrings: [hasAny(["hamstrings"]), "hamstrings"],
+    glutes: [hasAny(["glutes"]), "glutes"],
+    calves: [hasAny(["calves"]), "calves"],
+    chestPush: [
+      movementTargets("push", /chest/),
+      "chest-focused upper-body push",
+    ],
+    push: [movementTargets("push", /chest|delts|shoulders/), "upper-body push"],
+    pull: [movementTargets("pull", /lats|back|rhomboids/), "upper-body pull"],
+    chest: [hasMuscle(/chest/), "chest"],
+    back: [hasMuscle(/lats|back|rhomboids/), "back"],
+    shoulders: [hasMuscle(/delts|shoulders/), "shoulders"],
+    biceps: [hasMuscle(/biceps/), "biceps"],
+    triceps: [hasMuscle(/triceps/), "triceps"],
+    core: [hasMuscle(/abdominals|obliques|core/), "core"],
+  }
+  return sessionCoverageTargets(dayLabel)
+    .filter((target) => !checks[target][0])
+    .map((target) => checks[target][1])
+}

@@ -22,6 +22,7 @@ import OpenAI, {
 import { zodTextFormat } from "openai/helpers/zod"
 import { z } from "zod"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
+import { missingSessionCoverage, sessionCoverageTargets } from "./rules"
 import {
   ADAPTATION_PROMPT,
   PLAN_GENERATION_PROMPT,
@@ -696,22 +697,82 @@ export async function generatePlan(
   })
 
   try {
-    const output = await aiProvider.generateObject({
-      systemPrompt: PLAN_GENERATION_PROMPT,
-      userPrompt: buildPlanUserMessage(input),
-      schemaName: "workout_plan",
-      schema,
-      maxOutputTokens: 16000,
-    })
-    if (new Set(output.weeks.map((week) => week.weekNumber)).size !== 4) {
-      throw new AICallError(
-        "VALIDATION_ERROR",
-        "The generated plan must contain each of weeks 1 through 4. Please try again."
+    const userPrompt = buildPlanUserMessage(input)
+    const byName = new Map(
+      input.exerciseLibrary.map((exercise) => [exercise.name, exercise])
+    )
+    let correction = ""
+    let sessionTypes: { week: number; index: number; targets: string }[] = []
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const output = await aiProvider.generateObject({
+        systemPrompt: PLAN_GENERATION_PROMPT,
+        userPrompt: userPrompt + correction,
+        schemaName: "workout_plan",
+        schema,
+        maxOutputTokens: 16000,
+      })
+      if (new Set(output.weeks.map((week) => week.weekNumber)).size !== 4) {
+        throw new AICallError(
+          "VALIDATION_ERROR",
+          "The generated plan must contain each of weeks 1 through 4. Please try again."
+        )
+      }
+      const resolved = resolveNamesInPlan(output, input.exerciseLibrary)
+      if (
+        attempt === 1 &&
+        sessionTypes.some(({ week, index, targets }) => {
+          const session = resolved.weeks.find(
+            (entry) => entry.weekNumber === week
+          )?.sessions[index]
+          return (
+            !session ||
+            sessionCoverageTargets(session.dayLabel).join(",") !== targets
+          )
+        })
+      ) {
+        throw new AICallError(
+          "VALIDATION_ERROR",
+          "The regenerated plan changed a session's training focus instead of correcting it. Please try again."
+        )
+      }
+      const gaps = resolved.weeks.flatMap((week) =>
+        week.sessions.flatMap((session) => {
+          const exercises = session.exercises
+            .map((item) => byName.get(item.exerciseName))
+            .filter((item): item is ExerciseLibraryEntry => item !== undefined)
+          const missing = missingSessionCoverage(session.dayLabel, exercises)
+          return missing.length
+            ? [
+                `Week ${week.weekNumber}, ${session.dayLabel}: missing ${missing.join(", ")}`,
+              ]
+            : []
+        })
       )
+      if (!gaps.length) {
+        logSuccess("generatePlan", Date.now() - start, summary)
+        return resolved
+      }
+      if (attempt === 0) {
+        sessionTypes = resolved.weeks.flatMap((week) =>
+          week.sessions.flatMap((session, index) => {
+            const targets = sessionCoverageTargets(session.dayLabel)
+            return targets.length
+              ? [{ week: week.weekNumber, index, targets: targets.join(",") }]
+              : []
+          })
+        )
+        correction = `\n\nThe previous plan had sessions that did not match their training focus. Regenerate the entire plan and correct these coverage gaps while honoring all athlete restrictions: ${gaps.join("; ")}. Keep each session's training focus; do not relabel sessions to avoid coverage.`
+      } else {
+        throw new AICallError(
+          "VALIDATION_ERROR",
+          `The generated sessions do not match their training focus: ${gaps.join("; ")}. Please try again.`
+        )
+      }
     }
-    const resolved = resolveNamesInPlan(output, input.exerciseLibrary)
-    logSuccess("generatePlan", Date.now() - start, summary)
-    return resolved
+    throw new AICallError(
+      "VALIDATION_ERROR",
+      "Unable to generate a complete plan."
+    )
   } catch (err) {
     if (err instanceof AICallError) {
       logFailure("generatePlan", Date.now() - start, err.code)
