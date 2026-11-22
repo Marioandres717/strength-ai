@@ -15,6 +15,7 @@ import { onDemandWorkout, onDemandWorkoutGenerationRequest } from "./schema"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   adaptWeek,
+  generatePlan,
   ollamaConfiguration,
   resolveAIProvider,
   validateAIConfiguration,
@@ -74,6 +75,67 @@ afterEach(async () => {
 })
 
 describe("Ollama HTTP integration", () => {
+  it.each([
+    "valid",
+    "missing session",
+    "empty session",
+    "wrong count",
+    "duplicate week",
+  ])("checks plan completeness before returning: %s", async (scenario) => {
+    const exercise = {
+      exerciseName: "Back Squat",
+      orderIndex: 0,
+      sets: 3,
+      repRange: "6-8",
+      loadKg: 20,
+      rirTarget: 2,
+      restSeconds: 120,
+      coachNote: "Brace.",
+    }
+    const plan = {
+      program: {
+        name: "Training",
+        weeksTotal: 4,
+        sessionsPerWeek: 3,
+        aiRationale: "Build strength.",
+      },
+      weeks: Array.from({ length: 4 }, (_, index) => ({
+        weekNumber: index + 1,
+        sessions: Array.from({ length: 3 }, () => ({
+          dayLabel: "A",
+          focus: "strength",
+          exercises: [exercise],
+        })),
+      })),
+    }
+    if (scenario === "missing session") plan.weeks[0].sessions.pop()
+    if (scenario === "empty session") plan.weeks[0].sessions[0].exercises = []
+    if (scenario === "wrong count") plan.program.sessionsPerWeek = 2
+    if (scenario === "duplicate week") plan.weeks[0].weekNumber = 2
+    body = JSON.stringify({
+      done: true,
+      message: { content: JSON.stringify(plan) },
+    })
+    const result = generatePlan({
+      goal: "strength",
+      experience: "beginner",
+      equipment: ["barbell"],
+      sessionsPerWeek: 3,
+      sessionLengthMin: 45,
+      exerciseLibrary: [
+        {
+          id: "squat",
+          name: "Back Squat",
+          movement: "squat",
+          primaryMuscles: ["quadriceps"],
+          equipment: ["barbell"],
+        },
+      ],
+    })
+    if (scenario === "valid") await expect(result).resolves.toMatchObject(plan)
+    else
+      await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
+  })
   it.each([
     "workout",
     "infeasible",

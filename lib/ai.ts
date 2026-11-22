@@ -676,15 +676,39 @@ export async function generatePlan(
   const aiProvider = getProvider()
   const start = Date.now()
   const summary = "validated response"
+  const schema = PlanGenerationSchema.extend({
+    program: PlanGenerationSchema.shape.program.extend({
+      sessionsPerWeek: z.literal(input.sessionsPerWeek),
+    }),
+    weeks: z
+      .array(
+        WeekOutputSchema.extend({
+          sessions: z
+            .array(
+              SessionOutputSchema.extend({
+                exercises: z.array(PlannedExerciseOutputSchema).min(1),
+              })
+            )
+            .length(input.sessionsPerWeek),
+        })
+      )
+      .length(4),
+  })
 
   try {
     const output = await aiProvider.generateObject({
       systemPrompt: PLAN_GENERATION_PROMPT,
       userPrompt: buildPlanUserMessage(input),
       schemaName: "workout_plan",
-      schema: PlanGenerationSchema,
+      schema,
       maxOutputTokens: 16000,
     })
+    if (new Set(output.weeks.map((week) => week.weekNumber)).size !== 4) {
+      throw new AICallError(
+        "VALIDATION_ERROR",
+        "The generated plan must contain each of weeks 1 through 4. Please try again."
+      )
+    }
     const resolved = resolveNamesInPlan(output, input.exerciseLibrary)
     logSuccess("generatePlan", Date.now() - start, summary)
     return resolved
