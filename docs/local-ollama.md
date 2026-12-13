@@ -7,7 +7,10 @@ ollama pull qwen3:14b
 ollama list
 ```
 
-Set these values in `.env`, then restart the app with `pnpm dev`:
+`pnpm dev` and `pnpm dev:debug` explicitly select Ollama, including in fresh
+worktrees without a `.env` file. The endpoint, model, timeout, and context below
+are built-in defaults; set them in `.env` to customize them. Restart the app after
+changing configuration:
 
 ```dotenv
 AI_PROVIDER=ollama
@@ -25,7 +28,21 @@ The on-demand daily cap remains five dispatched attempts by default, configurabl
 
 Native `pnpm dev` on the same PC is the supported starting point. Inside Docker, `127.0.0.1` refers to the container. Host Ollama access requires a separate Docker host address and deliberate host binding/firewall configuration; do not expose an unauthenticated Ollama endpoint publicly. Hosted-to-PC networking is outside this setup.
 
-To switch back, set `AI_PROVIDER=anthropic` or `openai`, configure that provider's key/model, and restart. Switching is always explicit.
+For other runtime commands, select a provider with `AI_PROVIDER=anthropic` or
+`openai` and configure that provider's key/model. The development commands always
+select Ollama, overriding `AI_PROVIDER` in `.env` or the calling shell. Agents must
+have explicit user instruction before using a cloud provider locally.
+
+## Orca worktrees and agent sessions
+
+`AGENTS.md` contains the shared local-provider policy, and `CLAUDE.md` references
+it. Keep these instructions and the development scripts on the branch Orca uses
+as the base for new worktrees. Each worktree can use its own ignored `.env` for
+overrides; no copied environment file is required to select Ollama.
+
+Existing worktrees need to receive the configuration changes through Git, and
+running agents should reread `AGENTS.md`. Restart existing development servers to
+apply the updated commands.
 
 ## Verification
 

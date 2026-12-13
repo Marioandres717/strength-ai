@@ -12,7 +12,7 @@ AI-powered personal strength training coach built for a single user. Generates s
 
 - Node.js 24
 - pnpm 11.18.0 (via Corepack)
-- Anthropic/OpenAI API key, or local Ollama ([setup](docs/local-ollama.md))
+- Local Ollama for development ([setup](docs/local-ollama.md))
 
 ### Installation
 
@@ -22,7 +22,7 @@ pnpm install
 
 # Set up environment variables
 cp .env.example .env
-# Select a provider and add its API key in .env
+# Optional: customize the Ollama model/endpoint in .env
 
 # Start development server
 pnpm dev

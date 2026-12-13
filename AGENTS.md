@@ -47,6 +47,16 @@ and one primary action at a time.
 - Progression, fatigue/deload rules, and exercise ordering are deterministic
   logic in `lib/rules.ts`, not AI judgments. Keep compounds before isolations.
 
+## Local AI development
+
+- Local development uses Ollama (`AI_PROVIDER=ollama`). Start the app through
+  `pnpm dev` or `pnpm dev:debug`; both commands explicitly select Ollama.
+- If Ollama is unavailable, report the problem; do not switch to a cloud provider
+  without explicit user instruction.
+- Run live AI tests only when explicitly requested. Use Ollama unless testing
+  another provider is specifically requested. Keep normal checks free of live calls.
+- See `docs/local-ollama.md` for model, endpoint, and verification setup.
+
 ## Storybook
 
 - Add colocated stories for new components and pages, and update stories when
