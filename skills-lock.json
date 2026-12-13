@@ -1,15 +1,22 @@
 {
-  "version": 1,
   "skills": {
     "shadcn": {
+      "computedHash": "",
       "source": "shadcn/ui",
-      "sourceType": "github",
-      "computedHash": "642a177bee320618caa49f5106cadb4e7594c606e867f61ba7b56d19cf745cd5"
+      "sourceType": "github"
+    },
+    "stitch::extract-design-md": {
+      "commit": "953d8f86cb1d19517afc93350e376b56778ee73e",
+      "computedHash": "5b43a637f993ecf4bbe0193f07b5bca2caa2432e7d2aab67f68e8128e7d5dc42",
+      "skillPath": "plugins/stitch-design/skills/extract-design-md/SKILL.md",
+      "source": "google-labs-code/stitch-skills",
+      "sourceType": "github"
     },
     "tanstack-start-best-practices": {
+      "computedHash": "",
       "source": "deckardger/tanstack-agent-skills",
-      "sourceType": "github",
-      "computedHash": "5f96b7af6d45343b5f272007ac16f149a319d3f203b6ed16bddc0f54f1257ac2"
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

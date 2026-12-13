@@ -9,7 +9,13 @@ import prettier from "eslint-config-prettier"
 
 export default [
   {
-    ignores: ["test-results/**", "playwright-report/**", "storybook-static/**"],
+    ignores: [
+      "test-results/**",
+      "playwright-report/**",
+      "storybook-static/**",
+      // The vendored Stitch skill runs its own Node tests.
+      ".agents/skills/stitch-extract-design-md/**",
+    ],
   },
   // Base JavaScript rules
   js.configs.recommended,
