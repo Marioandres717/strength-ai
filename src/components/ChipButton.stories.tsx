@@ -3,12 +3,19 @@ import { fn } from "storybook/test"
 import { ChipButton } from "./ChipButton"
 
 const meta = {
-  title: "Shared Components/Chip Button",
+  title: "Onboarding/Components/Chip Button",
+  decorators: [
+    (Story) => (
+      <div className="onboarding w-[min(350px,90vw)] p-4">
+        <Story />
+      </div>
+    ),
+  ],
   component: ChipButton,
   args: {
-    label: "45 minutes",
-    sublabel: "Balanced",
-    badge: "Popular",
+    label: "60",
+    sublabel: "min",
+    badge: "popular",
     selected: false,
     onSelect: fn(),
   },

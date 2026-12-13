@@ -1,4 +1,4 @@
-import type React from "react"
+import "./onboarding.css"
 
 export interface ChipButtonProps {
   label: string
@@ -14,25 +14,29 @@ export function ChipButton({
   badge,
   selected,
   onSelect,
-}: ChipButtonProps): React.JSX.Element {
+}: ChipButtonProps) {
   return (
     <button
+      type="button"
       onClick={onSelect}
       aria-label={sublabel ? `${label} ${sublabel}` : label}
       aria-pressed={selected}
-      className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl border px-2 py-3 transition-all duration-200 ${
-        selected
-          ? "border-accent bg-surface-selected"
-          : "border-border bg-surface hover:border-border-hover"
-      }`}
+      className="onboarding-choice relative flex min-h-16 flex-col items-center justify-center px-1 py-2 text-center data-[duration=true]:min-h-20"
+      data-duration={sublabel === "min"}
     >
       {badge && (
-        <span className="bg-accent absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold text-black">
+        <span className="onboarding-popular absolute -top-2.5 rounded-full border px-2 py-0.5 text-[9px]/3 font-bold tracking-wider uppercase">
           {badge}
         </span>
       )}
-      <span className="text-xl leading-none font-bold text-white">{label}</span>
-      {sublabel && <span className="text-muted mt-1 text-xs">{sublabel}</span>}
+      <span className="onboarding-chip-value text-[22px]/none font-bold tabular-nums">
+        {label}
+      </span>
+      {sublabel && (
+        <span className="onboarding-chip-unit mt-1 text-[10px]/3 font-bold tracking-widest uppercase">
+          {sublabel}
+        </span>
+      )}
     </button>
   )
 }

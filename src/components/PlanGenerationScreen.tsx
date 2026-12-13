@@ -1,4 +1,6 @@
-import type React from "react"
+import { Check, Sparkles } from "lucide-react"
+import type { Ref } from "react"
+import "./onboarding.css"
 import { useEffect, useRef, useState } from "react"
 import { generatePlanFn } from "../functions/generatePlan"
 import type { WizardData } from "../types/wizard"
@@ -13,7 +15,13 @@ const LOADING_STEPS = [
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
+export type PlanGenerator = (
+  input: Parameters<typeof generatePlanFn>[0]
+) => ReturnType<typeof generatePlanFn>
+
 interface Props {
+  headingRef?: Ref<HTMLHeadingElement>
+  generatePlan?: PlanGenerator
   data: WizardData
   onSuccess: (programId: string) => void
   onError: (msg: string) => void
@@ -21,16 +29,24 @@ interface Props {
 
 export function PlanGenerationScreen({
   data,
+  generatePlan = generatePlanFn,
+  headingRef,
   onSuccess,
   onError,
-}: Props): React.JSX.Element {
+}: Props) {
   const [completedSteps, setCompletedSteps] = useState<number[]>([])
   const called = useRef(false)
 
   useEffect(() => {
     // Animate first two steps with timers; third completes when AI resolves
-    const t1 = setTimeout(() => setCompletedSteps([0]), 1500)
-    const t2 = setTimeout(() => setCompletedSteps([0, 1]), 3000)
+    const t1 = setTimeout(
+      () => setCompletedSteps((steps) => (steps.length ? steps : [0])),
+      1500
+    )
+    const t2 = setTimeout(
+      () => setCompletedSteps((steps) => (steps.length > 1 ? steps : [0, 1])),
+      3000
+    )
     return () => {
       clearTimeout(t1)
       clearTimeout(t2)
@@ -41,7 +57,7 @@ export function PlanGenerationScreen({
     if (called.current) return
     called.current = true
 
-    generatePlanFn({
+    generatePlan({
       data: {
         goal: data.goal!,
         equipmentPreset: data.equipmentPreset!,
@@ -61,96 +77,92 @@ export function PlanGenerationScreen({
           err instanceof Error ? err.message : "An unexpected error occurred."
         onError(msg)
       })
-  }, [data, onSuccess, onError])
+  }, [data, generatePlan, onSuccess, onError])
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-10 py-12">
-      {/* Animated spinner */}
-      <div className="relative h-32 w-32">
+    <PlanGenerationStatus
+      headingRef={headingRef}
+      completedCount={completedSteps.length}
+    />
+  )
+}
+
+export function PlanGenerationStatus({
+  completedCount,
+  headingRef,
+}: {
+  completedCount: number
+  headingRef?: Ref<HTMLHeadingElement>
+}) {
+  return (
+    <div className="onboarding-column flex flex-1 flex-col items-center justify-center py-6">
+      <div
+        className="relative mb-8 grid size-44 place-items-center"
+        aria-hidden="true"
+      >
+        <div className="absolute inset-4 rounded-full bg-(--onboarding-accent)/15 blur-2xl" />
         <svg
-          className="h-full w-full -rotate-90 animate-spin"
-          style={{ animationDuration: "2s" }}
-          viewBox="0 0 120 120"
+          className="absolute inset-0 size-full -rotate-90 motion-safe:animate-spin"
+          style={{ animationDuration: "2.4s" }}
+          viewBox="0 0 160 160"
         >
           <circle
-            cx="60"
-            cy="60"
-            r="50"
+            cx="80"
+            cy="80"
+            r="70"
             fill="none"
-            stroke="var(--color-border)"
-            strokeWidth="8"
+            stroke="var(--onboarding-border)"
+            strokeWidth="6"
           />
           <circle
-            cx="60"
-            cy="60"
-            r="50"
+            cx="80"
+            cy="80"
+            r="70"
             fill="none"
-            stroke="var(--color-accent)"
-            strokeWidth="8"
+            stroke="var(--onboarding-accent)"
+            strokeWidth="6"
             strokeLinecap="round"
-            strokeDasharray="314"
-            strokeDashoffset="220"
+            strokeDasharray="280 440"
           />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-3xl">✦</span>
-        </div>
+        <span className="z-0 grid size-16 place-items-center rounded-2xl border border-(--onboarding-accent)/40 bg-(--onboarding-selected) text-(--onboarding-accent)">
+          <Sparkles className="size-8" />
+        </span>
       </div>
 
-      {/* Title */}
-      <div className="text-center">
-        <h2 className="mb-2 text-2xl font-bold text-white">
-          Building your program...
-        </h2>
-        <p className="text-muted text-sm">
-          Optimizing volume, intensity, and progression
-        </p>
-      </div>
-
-      {/* Progress checklist */}
-      <div className="w-full space-y-4">
-        {LOADING_STEPS.map((stepLabel, i) => {
-          const done = completedSteps.includes(i)
-          const active = !done && completedSteps.length === i
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="onboarding-heading mb-2 text-center outline-none"
+      >
+        Building your program...
+      </h1>
+      <p className="mb-8 text-center text-sm/5 text-(--onboarding-muted)">
+        Optimizing volume, intensity, and progression
+      </p>
+      <ul className="grid w-full max-w-xs gap-3">
+        {LOADING_STEPS.map((label, index) => {
+          const done = index < completedCount
+          const active = index === completedCount
           return (
-            <div key={stepLabel} className="flex items-center gap-3">
-              <div
-                data-testid={`loading-step-${i}`}
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-500 ${
-                  done
-                    ? "bg-accent"
-                    : active
-                      ? "border-accent animate-pulse border-2"
-                      : "border-border border-2"
-                }`}
-              >
-                {done && (
-                  <svg
-                    className="h-3.5 w-3.5 text-black"
-                    viewBox="0 0 14 14"
-                    fill="none"
-                  >
-                    <path
-                      d="M2 7l4 4 6-6"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                )}
-              </div>
+            <li
+              key={label}
+              className="onboarding-status flex items-center gap-3 p-3.5 text-sm font-medium"
+              data-done={done}
+              aria-current={active ? "step" : undefined}
+            >
               <span
-                className={`text-sm font-medium transition-colors duration-300 ${
-                  done ? "text-white" : active ? "text-white" : "text-muted-dim"
-                }`}
+                aria-hidden="true"
+                className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${done ? "border-(--onboarding-accent) text-(--onboarding-accent)" : active ? "border-(--onboarding-accent) motion-safe:animate-pulse" : "border-(--onboarding-border-strong)"}`}
               >
-                {stepLabel}
+                {done && <Check className="size-3" />}
               </span>
-            </div>
+              {label}
+              {done && <span className="sr-only"> complete</span>}
+            </li>
           )
         })}
-      </div>
+      </ul>
     </div>
   )
 }

@@ -118,20 +118,21 @@ describe("OnboardingPage wizard", () => {
       const { user } = setup()
       await user.click(screen.getByText("Strength"))
       await user.click(screen.getByText("Hypertrophy"))
-      // Strength card should no longer be selected (its button loses border-accent)
-      expect(screen.getByRole("button", { name: /Strength/ })).not.toHaveClass(
-        "border-accent"
+      // Strength card should no longer be selected (its button is no longer pressed)
+      expect(screen.getByRole("button", { name: /Strength/ })).toHaveAttribute(
+        "aria-pressed",
+        "false"
       )
-      expect(screen.getByRole("button", { name: /Hypertrophy/ })).toHaveClass(
-        "border-accent"
-      )
+      expect(
+        screen.getByRole("button", { name: /Hypertrophy/ })
+      ).toHaveAttribute("aria-pressed", "true")
     })
 
-    it("StepIndicator shows 1 bar filled at step 1", () => {
+    it("StepIndicator reports step 1 of 5", () => {
       render(<OnboardingPage />)
-      const bars = screen.getAllByTestId("step-bar")
-      expect(bars[0]).toHaveClass("bg-accent")
-      expect(bars[1]).not.toHaveClass("bg-accent")
+      expect(
+        screen.getByRole("progressbar", { name: "Step 1 of 5" })
+      ).toBeInTheDocument()
     })
   })
 
@@ -179,14 +180,13 @@ describe("OnboardingPage wizard", () => {
       expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
     })
 
-    it("StepIndicator shows 2 bars filled at step 2", async () => {
+    it("StepIndicator reports step 2 of 5", async () => {
       render(<OnboardingPage />)
       const user = userEvent.setup()
       await goToStep2(user)
-      const bars = screen.getAllByTestId("step-bar")
-      expect(bars[0]).toHaveClass("bg-accent")
-      expect(bars[1]).toHaveClass("bg-accent")
-      expect(bars[2]).not.toHaveClass("bg-accent")
+      expect(
+        screen.getByRole("progressbar", { name: "Step 2 of 5" })
+      ).toBeInTheDocument()
     })
 
     it("Back button returns to step 1 and preserves the selected goal", async () => {
@@ -195,8 +195,9 @@ describe("OnboardingPage wizard", () => {
       await user.click(screen.getByRole("button", { name: "Go back" }))
       // Back on step 1 - goal should still be selected
       expect(screen.getByText("What's your goal?")).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /Strength/ })).toHaveClass(
-        "border-accent"
+      expect(screen.getByRole("button", { name: /Strength/ })).toHaveAttribute(
+        "aria-pressed",
+        "true"
       )
     })
   })
@@ -214,17 +215,11 @@ describe("OnboardingPage wizard", () => {
       const { user } = setup()
       await goToStep3(user)
       expect(screen.getByText("Beginner")).toBeInTheDocument()
-      expect(
-        screen.getByText("0-1 years of consistent lifting")
-      ).toBeInTheDocument()
+      expect(screen.getByText("0–1 years")).toBeInTheDocument()
       expect(screen.getByText("Intermediate")).toBeInTheDocument()
-      expect(
-        screen.getByText("1-3 years of consistent lifting")
-      ).toBeInTheDocument()
+      expect(screen.getByText("1–3 years")).toBeInTheDocument()
       expect(screen.getByText("Advanced")).toBeInTheDocument()
-      expect(
-        screen.getByText("3+ years of serious lifting")
-      ).toBeInTheDocument()
+      expect(screen.getByText("3+ years")).toBeInTheDocument()
     })
 
     it("Continue is disabled until experience is selected", async () => {
@@ -240,8 +235,9 @@ describe("OnboardingPage wizard", () => {
       expect(
         screen.getByText("What equipment do you have?")
       ).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /Full Gym/ })).toHaveClass(
-        "border-accent"
+      expect(screen.getByRole("button", { name: /Full Gym/ })).toHaveAttribute(
+        "aria-pressed",
+        "true"
       )
     })
   })
@@ -311,9 +307,9 @@ describe("OnboardingPage wizard", () => {
       await goToStep4(user)
       await user.click(screen.getByRole("button", { name: "Go back" }))
       expect(screen.getByText("Your experience level")).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: /Intermediate/ })).toHaveClass(
-        "border-accent"
-      )
+      expect(
+        screen.getByRole("button", { name: /Intermediate/ })
+      ).toHaveAttribute("aria-pressed", "true")
     })
   })
 
@@ -333,19 +329,21 @@ describe("OnboardingPage wizard", () => {
       expect(screen.getByPlaceholderText(/bad left knee/i)).toBeInTheDocument()
     })
 
-    it("renders both Continue and Skip buttons", async () => {
+    it("renders both Build My Program and Skip buttons", async () => {
       const { user } = setup()
       await goToStep5(user)
       expect(
-        screen.getByRole("button", { name: "Continue" })
+        screen.getByRole("button", { name: "Build My Program" })
       ).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument()
     })
 
-    it("Continue is enabled even with an empty textarea", async () => {
+    it("Build My Program is enabled even with an empty textarea", async () => {
       const { user } = setup()
       await goToStep5(user)
-      expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
+      expect(
+        screen.getByRole("button", { name: "Build My Program" })
+      ).toBeEnabled()
     })
 
     it("textarea reflects typed text", async () => {
@@ -362,31 +360,33 @@ describe("OnboardingPage wizard", () => {
       await user.click(screen.getByRole("button", { name: "Go back" }))
       expect(screen.getByText("Your schedule")).toBeInTheDocument()
       // The 4-day chip and 60-min chip should still be selected (aria-label set on ChipButton)
-      expect(screen.getByRole("button", { name: "4 days" })).toHaveClass(
-        "border-accent"
+      expect(screen.getByRole("button", { name: "4 days" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
       )
-      expect(screen.getByRole("button", { name: "60 min" })).toHaveClass(
-        "border-accent"
+      expect(screen.getByRole("button", { name: "60 min" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
       )
     })
   })
 
   // ── Loading transition ───────────────────────────────────────────────────────
 
-  describe("Loading transition (Continue on step 5)", () => {
-    it("transitions to loading screen when Continue is clicked", async () => {
+  describe("Loading transition (Build My Program on step 5)", () => {
+    it("transitions to loading screen when Build My Program is clicked", async () => {
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       expect(screen.getByText("Building your program...")).toBeInTheDocument()
     })
 
-    it("does not show the Continue/Skip buttons on the loading screen", async () => {
+    it("does not show the Build My Program/Skip buttons on the loading screen", async () => {
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       expect(
-        screen.queryByRole("button", { name: "Continue" })
+        screen.queryByRole("button", { name: "Build My Program" })
       ).not.toBeInTheDocument()
       expect(
         screen.queryByRole("button", { name: "Skip" })
@@ -398,7 +398,7 @@ describe("OnboardingPage wizard", () => {
       await goToStep5(user)
       const textarea = screen.getByRole("textbox")
       await user.type(textarea, "no leg press")
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       // generatePlanFn should eventually be called with customDirectives
       await act(async () => {
         await Promise.resolve()
@@ -458,7 +458,7 @@ describe("OnboardingPage wizard", () => {
       mockGeneratePlanFn.mockRejectedValue(new Error("API failure"))
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       await act(async () => {
         await Promise.resolve()
         await Promise.resolve()
@@ -470,7 +470,7 @@ describe("OnboardingPage wizard", () => {
       mockGeneratePlanFn.mockRejectedValue(new Error("Something went boom"))
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       await act(async () => {
         await Promise.resolve()
         await Promise.resolve()
@@ -478,17 +478,17 @@ describe("OnboardingPage wizard", () => {
       expect(screen.getByText("Something went boom")).toBeInTheDocument()
     })
 
-    it("shows Continue and Skip buttons again after an error", async () => {
+    it("shows Build My Program and Skip buttons again after an error", async () => {
       mockGeneratePlanFn.mockRejectedValue(new Error("Oops"))
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       await act(async () => {
         await Promise.resolve()
         await Promise.resolve()
       })
       expect(
-        screen.getByRole("button", { name: "Continue" })
+        screen.getByRole("button", { name: "Build My Program" })
       ).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument()
     })
@@ -504,7 +504,7 @@ describe("OnboardingPage wizard", () => {
       })
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
       // The 600ms onSuccess delay runs with real timers; waitFor polls until navigate fires
       await waitFor(
         () => expect(mockNavigate).toHaveBeenCalledWith({ to: "/" }),
@@ -540,7 +540,7 @@ describe("OnboardingPage wizard", () => {
       fireEvent.change(screen.getByRole("textbox"), {
         target: { value: "prefer compound movements" },
       })
-      await user.click(screen.getByRole("button", { name: "Continue" }))
+      await user.click(screen.getByRole("button", { name: "Build My Program" }))
 
       await act(async () => {
         await Promise.resolve()

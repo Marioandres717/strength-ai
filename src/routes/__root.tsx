@@ -93,8 +93,9 @@ function RootLayout() {
     }
   }, [])
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const onboarding = pathname === "/onboarding"
   const bare =
-    pathname === "/onboarding" ||
+    onboarding ||
     pathname.startsWith("/session/") ||
     pathname.startsWith("/workout/") ||
     pathname.startsWith("/feedback/")
@@ -103,7 +104,7 @@ function RootLayout() {
     <>
       <ClientOnly>
         {!bare && <Header />}
-        <WorkoutSyncStatus />
+        {!onboarding && <WorkoutSyncStatus />}
       </ClientOnly>
       <Outlet />
     </>

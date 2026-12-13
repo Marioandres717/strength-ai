@@ -1,21 +1,20 @@
-import type React from "react"
+import "./onboarding.css"
 
-interface Props {
-  current: 1 | 2 | 3 | 4 | 5
-}
-
-export function StepIndicator({ current }: Props): React.JSX.Element {
+export function StepIndicator({ current }: { current: 1 | 2 | 3 | 4 | 5 }) {
   return (
-    <div className="flex gap-1.5">
-      {([1, 2, 3, 4, 5] as const).map((n) => (
-        <div
-          key={n}
-          data-testid="step-bar"
-          className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
-            n <= current ? "bg-accent" : "bg-border"
-          }`}
-        />
-      ))}
+    <div className="col-start-2 row-start-1 flex flex-col items-center gap-1.5">
+      <span
+        id="onboarding-progress-label"
+        className="onboarding-kicker text-(--onboarding-muted) tabular-nums"
+      >
+        Step {current} of 5
+      </span>
+      <progress
+        aria-labelledby="onboarding-progress-label"
+        className="onboarding-progress"
+        value={current}
+        max={5}
+      />
     </div>
   )
 }

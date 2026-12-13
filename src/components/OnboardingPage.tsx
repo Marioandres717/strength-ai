@@ -1,488 +1,389 @@
-import type React from "react"
 import { useRouter } from "@tanstack/react-router"
-import { useState } from "react"
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Dumbbell,
+  Flame,
+  House,
+  MoveHorizontal,
+  PersonStanding,
+  Scale,
+  Sprout,
+  TrendingUp,
+  Trophy,
+  X,
+} from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { ChipButton } from "./ChipButton"
 import { OptionCard } from "./OptionCard"
+import type { OptionCardProps } from "./OptionCard"
 import { PlanGenerationScreen } from "./PlanGenerationScreen"
 import { StepIndicator } from "./StepIndicator"
+import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
+import { Button } from "./ui/button"
+import { Textarea } from "./ui/textarea"
 import type {
-  DaysPerWeek,
   EquipmentPreset,
   Experience,
   Goal,
-  SessionLength,
   WizardData,
 } from "../types/wizard"
-
-// ── Types ──────────────────────────────────────────────────────────────────────
+import type { PlanGenerator } from "./PlanGenerationScreen"
+import "./onboarding.css"
 
 type Step = 1 | 2 | 3 | 4 | 5 | "loading"
+type Option<T> = Pick<
+  OptionCardProps,
+  "icon" | "label" | "sublabel" | "detail"
+> & { value: T }
 
-interface SessionLengthOption {
-  value: SessionLength
-  label: string
-  sublabel: string
-  badge?: string
-}
+const STEP_COPY = {
+  1: [
+    "Training Focus",
+    "What's your goal?",
+    "Strength AI calibrates your volume, rep ranges, and progression model around your primary objective.",
+  ],
+  2: [
+    "Training Environment",
+    "What equipment do you have?",
+    "We'll tailor exercise selection and load progression to your available equipment.",
+  ],
+  3: [
+    "Training Age",
+    "Your experience level",
+    "Your lifting experience helps set the pace of progression and deloads.",
+  ],
+  4: [
+    "Weekly Cadence",
+    "Your schedule",
+    "Select how many days per week you can train and your preferred session duration.",
+  ],
+  5: [
+    "Optional Calibration",
+    "Anything else?",
+    "Note any injuries, mobility constraints, or specific lifts you want prioritized.",
+  ],
+} as const
 
-// ── Generic option-list step ───────────────────────────────────────────────────
+const GOALS: Option<Goal>[] = [
+  {
+    icon: Dumbbell,
+    label: "Strength",
+    value: "strength",
+    sublabel:
+      "Maximize 1RM output and neural efficiency on core compound lifts.",
+  },
+  {
+    icon: MoveHorizontal,
+    label: "Hypertrophy",
+    value: "hypertrophy",
+    sublabel: "Optimize mechanical tension and volume for lean muscle growth.",
+  },
+  {
+    icon: Scale,
+    label: "Recomp",
+    value: "recomp",
+    sublabel: "Build dense muscle while steadily reducing body fat percentage.",
+  },
+  {
+    icon: Flame,
+    label: "Fat Loss",
+    value: "fat_loss",
+    sublabel:
+      "Preserve strength and lean mass with high-density metabolic work.",
+  },
+]
 
-interface OptionListStepProps<T extends string> {
-  title: string
-  options: { icon: string; label: string; sublabel?: string; value: T }[]
-  value: T | undefined
-  onChange: (v: T) => void
-}
+const EQUIPMENT: Option<EquipmentPreset>[] = [
+  {
+    icon: Building2,
+    label: "Full Gym",
+    value: "full_gym",
+    sublabel:
+      "Barbells, squat racks, cables, machines, and full dumbbell sets.",
+  },
+  {
+    icon: Dumbbell,
+    label: "Dumbbells Only",
+    value: "dumbbells_only",
+    sublabel: "Dumbbells, a bench, and a pull-up bar.",
+  },
+  {
+    icon: House,
+    label: "Home Gym",
+    value: "home_gym",
+    sublabel: "Rack, barbell, dumbbells, bench, and a pull-up bar.",
+  },
+  {
+    icon: PersonStanding,
+    label: "Minimal Equipment",
+    value: "minimal",
+    sublabel: "Dumbbells and bodyweight exercises.",
+  },
+]
 
-function OptionListStep<T extends string>({
-  title,
+const EXPERIENCE: Option<Experience>[] = [
+  {
+    icon: Sprout,
+    label: "Beginner",
+    value: "beginner",
+    detail: "0–1 years",
+    sublabel: "Build consistency and master the main movement patterns.",
+  },
+  {
+    icon: TrendingUp,
+    label: "Intermediate",
+    value: "intermediate",
+    detail: "1–3 years",
+    sublabel: "Build on consistent lifting with more targeted training volume.",
+  },
+  {
+    icon: Trophy,
+    label: "Advanced",
+    value: "advanced",
+    detail: "3+ years",
+    sublabel: "Balance progression and fatigue after years of serious lifting.",
+  },
+]
+
+function OptionList<T extends string>({
   options,
   value,
   onChange,
-}: OptionListStepProps<T>): React.JSX.Element {
+}: {
+  options: Option<T>[]
+  value: T | undefined
+  onChange: (value: T) => void
+}) {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-3xl leading-tight font-bold text-white">{title}</h1>
-      <div className="flex flex-col gap-3">
-        {options.map((o) => {
-          function handleSelect() {
-            onChange(o.value)
-          }
-          return (
-            <OptionCard
-              key={o.value}
-              icon={o.icon}
-              label={o.label}
-              sublabel={o.sublabel}
-              selected={value === o.value}
-              onSelect={handleSelect}
-            />
-          )
-        })}
-      </div>
+    <div role="group" aria-labelledby="onboarding-title" className="grid gap-3">
+      {options.map(({ value: optionValue, ...option }) => (
+        <OptionCard
+          key={optionValue}
+          {...option}
+          selected={value === optionValue}
+          onSelect={() => onChange(optionValue)}
+        />
+      ))}
     </div>
   )
 }
 
-// ── Step 1: Goal ───────────────────────────────────────────────────────────────
+const requiredChoices = [
+  "goal",
+  "equipmentPreset",
+  "experience",
+  "daysPerWeek",
+] as const
 
-const GOAL_OPTIONS: { icon: string; label: string; value: Goal }[] = [
-  { icon: "🏋️", label: "Strength", value: "strength" },
-  { icon: "📈", label: "Hypertrophy", value: "hypertrophy" },
-  { icon: "⚖️", label: "Recomp", value: "recomp" },
-  { icon: "🔥", label: "Fat Loss", value: "fat_loss" },
-]
-
-interface Step1Props {
-  value: Goal | undefined
-  onChange: (v: Goal) => void
-}
-
-function Step1({ value, onChange }: Step1Props): React.JSX.Element {
-  return (
-    <OptionListStep
-      title="What's your goal?"
-      options={GOAL_OPTIONS}
-      value={value}
-      onChange={onChange}
-    />
-  )
-}
-
-// ── Step 2: Equipment ──────────────────────────────────────────────────────────
-
-const EQUIPMENT_OPTIONS: {
-  icon: string
-  label: string
-  value: EquipmentPreset
-}[] = [
-  { icon: "🏢", label: "Full Gym", value: "full_gym" },
-  { icon: "🏠", label: "Dumbbells Only", value: "dumbbells_only" },
-  { icon: "🏡", label: "Home Gym", value: "home_gym" },
-  { icon: "🎒", label: "Minimal Equipment", value: "minimal" },
-]
-
-interface Step2Props {
-  value: EquipmentPreset | undefined
-  onChange: (v: EquipmentPreset) => void
-}
-
-function Step2({ value, onChange }: Step2Props): React.JSX.Element {
-  return (
-    <OptionListStep
-      title="What equipment do you have?"
-      options={EQUIPMENT_OPTIONS}
-      value={value}
-      onChange={onChange}
-    />
-  )
-}
-
-// ── Step 3: Experience ─────────────────────────────────────────────────────────
-
-const EXPERIENCE_OPTIONS: {
-  icon: string
-  label: string
-  sublabel: string
-  value: Experience
-}[] = [
-  {
-    icon: "📊",
-    label: "Beginner",
-    sublabel: "0-1 years of consistent lifting",
-    value: "beginner",
-  },
-  {
-    icon: "📈",
-    label: "Intermediate",
-    sublabel: "1-3 years of consistent lifting",
-    value: "intermediate",
-  },
-  {
-    icon: "🏆",
-    label: "Advanced",
-    sublabel: "3+ years of serious lifting",
-    value: "advanced",
-  },
-]
-
-interface Step3Props {
-  value: Experience | undefined
-  onChange: (v: Experience) => void
-}
-
-function Step3({ value, onChange }: Step3Props): React.JSX.Element {
-  return (
-    <OptionListStep
-      title="Your experience level"
-      options={EXPERIENCE_OPTIONS}
-      value={value}
-      onChange={onChange}
-    />
-  )
-}
-
-// ── Step 4: Schedule ───────────────────────────────────────────────────────────
-
-const DAYS_OPTIONS = ([3, 4, 5, 6] as const).map((d) => ({
-  value: d as DaysPerWeek,
-  label: String(d),
-  sublabel: "days",
-}))
-
-const SESSION_LENGTH_OPTIONS: SessionLengthOption[] = [
-  { value: 45, label: "45", sublabel: "min" },
-  { value: 60, label: "60", sublabel: "min", badge: "popular" },
-  { value: 90, label: "90", sublabel: "min" },
-]
-
-interface Step4Props {
-  daysPerWeek: DaysPerWeek | undefined
-  sessionLengthMin: SessionLength | undefined
-  onChangeDays: (v: DaysPerWeek) => void
-  onChangeLength: (v: SessionLength) => void
-}
-
-function Step4({
-  daysPerWeek,
-  sessionLengthMin,
-  onChangeDays,
-  onChangeLength,
-}: Step4Props): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-8">
-      <h1 className="text-3xl leading-tight font-bold text-white">
-        Your schedule
-      </h1>
-
-      {/* Days per week */}
-      <div className="flex flex-col gap-3">
-        <p className="text-muted text-xs font-semibold tracking-widest uppercase">
-          Days per week
-        </p>
-        <div className="flex gap-2">
-          {DAYS_OPTIONS.map((d) => {
-            function handleSelect() {
-              onChangeDays(d.value)
-            }
-            return (
-              <ChipButton
-                key={d.value}
-                label={d.label}
-                sublabel={d.sublabel}
-                selected={daysPerWeek === d.value}
-                onSelect={handleSelect}
-              />
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Session length */}
-      <div className="flex flex-col gap-3">
-        <p className="text-muted text-xs font-semibold tracking-widest uppercase">
-          Session length
-        </p>
-        <div className="flex gap-2">
-          {SESSION_LENGTH_OPTIONS.map((o) => {
-            function handleSelect() {
-              onChangeLength(o.value)
-            }
-            return (
-              <ChipButton
-                key={o.value}
-                label={o.label}
-                sublabel={o.sublabel}
-                badge={o.badge}
-                selected={sessionLengthMin === o.value}
-                onSelect={handleSelect}
-              />
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Step 5: Custom Directives ──────────────────────────────────────────────────
-
-interface Step5Props {
-  value: string
-  error: string | null
-  onChange: (v: string) => void
-}
-
-function Step5({ value, error, onChange }: Step5Props): React.JSX.Element {
-  function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
-    onChange(e.target.value)
-  }
-
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="mb-2 text-3xl leading-tight font-bold text-white">
-          Anything else?
-        </h1>
-        <p className="text-muted text-sm">
-          Tell your coach about injuries, preferences, or constraints. This is
-          optional.
-        </p>
-      </div>
-
-      <textarea
-        value={value}
-        onChange={handleChange}
-        placeholder="E.g. bad left knee, prefer no barbell squats, training around a busy travel schedule..."
-        rows={5}
-        className="border-border bg-surface placeholder:text-muted-dim focus:border-accent w-full resize-none rounded-2xl border px-4 py-3.5 text-sm text-white transition-colors focus:outline-none"
-      />
-
-      {error && (
-        <div className="rounded-xl border border-red-800 bg-red-950/50 px-4 py-3">
-          <p className="text-sm font-medium text-red-400">
-            Something went wrong
-          </p>
-          <p className="mt-1 text-xs text-red-500">{error}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Main wizard component ──────────────────────────────────────────────────────
-
-export function OnboardingPage(): React.JSX.Element {
+export function OnboardingPage({
+  generatePlan,
+}: { generatePlan?: PlanGenerator } = {}) {
   const router = useRouter()
   const [step, setStep] = useState<Step>(1)
   const [data, setData] = useState<WizardData>({})
   const [error, setError] = useState<string | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousStep = useRef<Step>(1)
 
-  function next() {
-    setStep((s) => {
-      if (s === "loading") return s
-      return (s + 1) as Step
-    })
+  useEffect(() => {
+    if (previousStep.current === step) return
+    previousStep.current = step
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [step])
+
+  function update<K extends keyof WizardData>(field: K, value: WizardData[K]) {
+    setData((previous) => ({ ...previous, [field]: value }))
   }
 
-  function back() {
-    setStep((s) => {
-      if (s === "loading" || s === 1) return s
-      return (s - 1) as Step
-    })
-  }
-
-  function startLoading() {
+  function submit(skipNotes = false) {
+    if (skipNotes) update("customDirectives", undefined)
     setError(null)
     setStep("loading")
   }
 
-  function handleSuccess(_programId: string) {
-    void router.navigate({ to: "/" })
-  }
-
-  function handleError(msg: string) {
-    setError(msg)
-    setStep(5)
-  }
-
-  function handleCloseClick() {
-    void router.navigate({ to: "/" })
-  }
-
-  function handleGoalChange(goal: Goal) {
-    setData((d) => ({ ...d, goal }))
-  }
-
-  function handleEquipmentChange(equipmentPreset: EquipmentPreset) {
-    setData((d) => ({ ...d, equipmentPreset }))
-  }
-
-  function handleExperienceChange(experience: Experience) {
-    setData((d) => ({ ...d, experience }))
-  }
-
-  function handleDaysChange(daysPerWeek: DaysPerWeek) {
-    setData((d) => ({ ...d, daysPerWeek }))
-  }
-
-  function handleSessionLengthChange(sessionLengthMin: SessionLength) {
-    setData((d) => ({ ...d, sessionLengthMin }))
-  }
-
-  function handleDirectivesChange(customDirectives: string) {
-    setData((d) => ({ ...d, customDirectives }))
-  }
-
-  function handleSkip() {
-    setData((d) => ({ ...d, customDirectives: undefined }))
-    startLoading()
-  }
-
-  // ── Render loading screen ──────────────────────────────────────────────────
-
   if (step === "loading") {
     return (
-      <div className="bg-canvas flex min-h-screen flex-col text-white">
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-6 pb-10">
-          <PlanGenerationScreen
-            data={data}
-            onSuccess={handleSuccess}
-            onError={handleError}
-          />
-        </div>
-      </div>
+      <main className="onboarding flex min-h-dvh flex-col">
+        <PlanGenerationScreen
+          headingRef={heading}
+          data={data}
+          generatePlan={generatePlan}
+          onSuccess={() => void router.navigate({ to: "/" })}
+          onError={(message) => {
+            setError(message)
+            setStep(5)
+          }}
+        />
+      </main>
     )
   }
 
-  // ── Render wizard steps ────────────────────────────────────────────────────
-
-  const canContinue: boolean = (() => {
-    if (step === 1) return !!data.goal
-    if (step === 2) return !!data.equipmentPreset
-    if (step === 3) return !!data.experience
-    if (step === 4) return !!data.daysPerWeek && !!data.sessionLengthMin
-    return true // step 5 always continuable (custom directives optional)
-  })()
+  const [kicker, title, description] = STEP_COPY[step]
+  const canContinue =
+    step === 5 ||
+    (Boolean(data[requiredChoices[step - 1]]) &&
+      (step !== 4 || Boolean(data.sessionLengthMin)))
 
   return (
-    <div className="bg-canvas flex min-h-screen flex-col text-white">
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-6 pb-32">
-        {/* Nav bar */}
-        <div className="mb-6 flex items-center gap-4">
-          {step === 1 ? (
-            <button
-              onClick={handleCloseClick}
-              className="text-muted flex h-8 w-8 cursor-pointer items-center justify-center transition-colors hover:text-white"
-              aria-label="Close onboarding"
-            >
-              <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-                <path
-                  d="M18 6L6 18M6 6l12 12"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
-          ) : (
-            <button
-              onClick={back}
-              className="text-muted flex h-8 w-8 cursor-pointer items-center justify-center transition-colors hover:text-white"
+    <div className="onboarding flex min-h-dvh flex-col">
+      <header className="bg-(--onboarding-surface)">
+        <div className="onboarding-column grid h-16 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3">
+          {step > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="onboarding-nav col-start-1 row-start-1"
               aria-label="Go back"
+              onClick={() => setStep((step - 1) as Step)}
             >
-              <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-                <path
-                  d="M15 18l-6-6 6-6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
+              <ArrowLeft aria-hidden="true" className="size-[22px]" />
+            </Button>
           )}
           <StepIndicator current={step} />
+          {step === 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="onboarding-nav col-start-3 row-start-1"
+              aria-label="Close onboarding"
+              onClick={() => void router.navigate({ to: "/" })}
+            >
+              <X aria-hidden="true" className="size-[22px]" />
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <main className="onboarding-column flex-1 pt-4 pb-4">
+        <div className="mb-6 flex flex-col gap-2">
+          <p className="onboarding-kicker text-(--onboarding-mint)">{kicker}</p>
+          <h1
+            id="onboarding-title"
+            ref={heading}
+            tabIndex={-1}
+            className="onboarding-heading outline-none"
+          >
+            {title}
+          </h1>
+          <p className="text-sm/5 text-(--onboarding-muted)">{description}</p>
         </div>
 
-        {/* Step content */}
-        {step === 1 && <Step1 value={data.goal} onChange={handleGoalChange} />}
+        {step === 1 && (
+          <OptionList
+            options={GOALS}
+            value={data.goal}
+            onChange={(value) => update("goal", value)}
+          />
+        )}
         {step === 2 && (
-          <Step2
+          <OptionList
+            options={EQUIPMENT}
             value={data.equipmentPreset}
-            onChange={handleEquipmentChange}
+            onChange={(value) => update("equipmentPreset", value)}
           />
         )}
         {step === 3 && (
-          <Step3 value={data.experience} onChange={handleExperienceChange} />
+          <OptionList
+            options={EXPERIENCE}
+            value={data.experience}
+            onChange={(value) => update("experience", value)}
+          />
         )}
         {step === 4 && (
-          <Step4
-            daysPerWeek={data.daysPerWeek}
-            sessionLengthMin={data.sessionLengthMin}
-            onChangeDays={handleDaysChange}
-            onChangeLength={handleSessionLengthChange}
-          />
+          <div className="grid gap-6">
+            <fieldset>
+              <legend className="onboarding-kicker mb-3 text-(--onboarding-muted)">
+                Days per week
+              </legend>
+              <div className="grid grid-cols-4 gap-2.5">
+                {([3, 4, 5, 6] as const).map((days) => (
+                  <ChipButton
+                    key={days}
+                    label={String(days)}
+                    sublabel="days"
+                    selected={data.daysPerWeek === days}
+                    onSelect={() => update("daysPerWeek", days)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="onboarding-kicker mb-3 text-(--onboarding-muted)">
+                Session length
+              </legend>
+              <div className="grid grid-cols-3 gap-2.5">
+                {([45, 60, 90] as const).map((minutes) => (
+                  <ChipButton
+                    key={minutes}
+                    label={String(minutes)}
+                    sublabel="min"
+                    badge={minutes === 60 ? "popular" : undefined}
+                    selected={data.sessionLengthMin === minutes}
+                    onSelect={() => update("sessionLengthMin", minutes)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </div>
         )}
         {step === 5 && (
-          <Step5
-            value={data.customDirectives ?? ""}
-            error={error}
-            onChange={handleDirectivesChange}
-          />
-        )}
-      </div>
-
-      {/* Sticky bottom CTA */}
-      <div className="from-canvas via-canvas pointer-events-none fixed right-0 bottom-0 left-0 bg-gradient-to-t to-transparent px-6 pt-6 pb-8">
-        <div className="pointer-events-auto mx-auto max-w-md">
-          {step === 5 ? (
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={startLoading}
-                disabled={!canContinue}
-                className="bg-accent w-full cursor-pointer rounded-2xl py-4 text-base font-bold text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Continue
-              </button>
-              <button
-                onClick={handleSkip}
-                className="border-border text-muted-light hover:border-border-hover w-full cursor-pointer rounded-2xl border py-3.5 text-base font-semibold transition-colors"
+          <div className="grid gap-4">
+            <label className="sr-only" htmlFor="onboarding-notes">
+              Training notes (optional)
+            </label>
+            <Textarea
+              id="onboarding-notes"
+              value={data.customDirectives ?? ""}
+              onChange={(event) =>
+                update("customDirectives", event.target.value)
+              }
+              placeholder="E.g. bad left knee, prefer no barbell squats, training around a busy travel schedule..."
+              rows={5}
+              className="onboarding-notes"
+            />
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                className="onboarding-skip"
+                onClick={() => submit(true)}
               >
                 Skip
-              </button>
+              </Button>
             </div>
-          ) : (
-            <button
-              onClick={next}
-              disabled={!canContinue}
-              className="bg-accent w-full cursor-pointer rounded-2xl py-4 text-base font-bold text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Continue
-            </button>
-          )}
-        </div>
-      </div>
+            {error && (
+              <Alert className="onboarding-error">
+                <AlertTitle>Something went wrong</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="onboarding-column pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <Button
+          type="button"
+          className="onboarding-primary"
+          disabled={!canContinue}
+          onClick={() => {
+            if (step === 5) submit()
+            else setStep((step + 1) as Step)
+          }}
+        >
+          {step === 5 ? "Build My Program" : "Continue"}
+          <ArrowRight
+            aria-hidden="true"
+            data-icon="inline-end"
+            className="size-5"
+          />
+        </Button>
+      </footer>
     </div>
   )
 }

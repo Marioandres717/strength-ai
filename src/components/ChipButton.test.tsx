@@ -45,12 +45,12 @@ describe("ChipButton", () => {
 
   it("applies selected styling when selected=true", () => {
     render(<ChipButton label="45" selected={true} onSelect={vi.fn()} />)
-    expect(screen.getByRole("button")).toHaveClass("border-accent")
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true")
   })
 
   it("applies unselected styling when selected=false", () => {
     render(<ChipButton label="45" selected={false} onSelect={vi.fn()} />)
-    expect(screen.getByRole("button")).not.toHaveClass("border-accent")
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false")
   })
 
   it("calls onSelect when clicked", async () => {

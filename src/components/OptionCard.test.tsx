@@ -1,26 +1,26 @@
+import { Dumbbell, Sprout } from "lucide-react"
 import { describe, it, expect, vi } from "vitest"
 import { render, screen } from "../test/utils"
 import userEvent from "@testing-library/user-event"
 import { OptionCard } from "./OptionCard"
 
 describe("OptionCard", () => {
-  it("renders icon and label", () => {
+  it("renders a labeled option", () => {
     render(
       <OptionCard
-        icon="🏋️"
+        icon={Dumbbell}
         label="Strength"
         selected={false}
         onSelect={vi.fn()}
       />
     )
-    expect(screen.getByText("🏋️")).toBeInTheDocument()
     expect(screen.getByText("Strength")).toBeInTheDocument()
   })
 
   it("renders sublabel when provided", () => {
     render(
       <OptionCard
-        icon="📊"
+        icon={Sprout}
         label="Beginner"
         sublabel="0-1 years of consistent lifting"
         selected={false}
@@ -35,7 +35,7 @@ describe("OptionCard", () => {
   it("does not render sublabel when omitted", () => {
     render(
       <OptionCard
-        icon="🏋️"
+        icon={Dumbbell}
         label="Strength"
         selected={false}
         onSelect={vi.fn()}
@@ -47,49 +47,25 @@ describe("OptionCard", () => {
   it("applies selected styling when selected=true", () => {
     render(
       <OptionCard
-        icon="🏋️"
+        icon={Dumbbell}
         label="Strength"
         selected={true}
         onSelect={vi.fn()}
       />
     )
-    expect(screen.getByRole("button")).toHaveClass("border-accent")
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true")
   })
 
   it("applies unselected styling when selected=false", () => {
     render(
       <OptionCard
-        icon="🏋️"
+        icon={Dumbbell}
         label="Strength"
         selected={false}
         onSelect={vi.fn()}
       />
     )
-    expect(screen.getByRole("button")).not.toHaveClass("border-accent")
-  })
-
-  it("shows filled selection dot when selected=true", () => {
-    render(
-      <OptionCard
-        icon="🏋️"
-        label="Strength"
-        selected={true}
-        onSelect={vi.fn()}
-      />
-    )
-    expect(screen.getByTestId("option-card-dot")).toBeInTheDocument()
-  })
-
-  it("does not show filled selection dot when selected=false", () => {
-    render(
-      <OptionCard
-        icon="🏋️"
-        label="Strength"
-        selected={false}
-        onSelect={vi.fn()}
-      />
-    )
-    expect(screen.queryByTestId("option-card-dot")).not.toBeInTheDocument()
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "false")
   })
 
   it("calls onSelect when clicked", async () => {
@@ -97,7 +73,7 @@ describe("OptionCard", () => {
     const onSelect = vi.fn()
     render(
       <OptionCard
-        icon="🏋️"
+        icon={Dumbbell}
         label="Strength"
         selected={false}
         onSelect={onSelect}

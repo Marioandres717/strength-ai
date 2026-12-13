@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, waitFor, act } from "../test/utils"
+import { render, waitFor, act, screen } from "../test/utils"
 import { makeWizardData } from "../test/utils"
 import { PlanGenerationScreen } from "./PlanGenerationScreen"
 
@@ -43,13 +43,10 @@ describe.skipIf(!hasKey)(
         />
       )
 
-      // Wait for all steps to show checkmarks (bg-accent indicators)
+      // Wait for all three steps to complete
       await waitFor(
         () => {
-          const indicators = document.querySelectorAll(
-            '[class*="bg-accent"][class*="rounded-full"][class*="h-6"]'
-          )
-          expect(indicators).toHaveLength(3)
+          expect(screen.getAllByText("complete")).toHaveLength(3)
         },
         { timeout: 60_000 }
       )

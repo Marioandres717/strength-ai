@@ -11,15 +11,8 @@ vi.mock("../functions/generatePlan", () => ({
   generatePlanFn: mockGeneratePlanFn,
 }))
 
-const STEP_LABELS = [
-  "Analyzing variables",
-  "Structuring progression",
-  "Generating schedule",
-] as const
-
-// Find the indicator circle by its index (0, 1, or 2)
-function getIndicator(stepLabel: (typeof STEP_LABELS)[number]): HTMLElement {
-  return screen.getByTestId(`loading-step-${STEP_LABELS.indexOf(stepLabel)}`)
+function getIndicator(stepLabel: string) {
+  return screen.getByText(stepLabel)
 }
 
 describe("PlanGenerationScreen", () => {
@@ -70,8 +63,8 @@ describe("PlanGenerationScreen", () => {
         />
       )
       const indicator = getIndicator("Analyzing variables")
-      expect(indicator).toHaveClass("animate-pulse")
-      expect(indicator).not.toHaveClass("bg-accent")
+      expect(indicator).toHaveAttribute("aria-current", "step")
+      expect(indicator).toHaveAttribute("data-done", "false")
     })
 
     it("second and third steps are inactive at t=0", () => {
@@ -84,10 +77,10 @@ describe("PlanGenerationScreen", () => {
       )
       const step2 = getIndicator("Structuring progression")
       const step3 = getIndicator("Generating schedule")
-      expect(step2).not.toHaveClass("animate-pulse")
-      expect(step2).not.toHaveClass("bg-accent")
-      expect(step3).not.toHaveClass("animate-pulse")
-      expect(step3).not.toHaveClass("bg-accent")
+      expect(step2).not.toHaveAttribute("aria-current")
+      expect(step2).toHaveAttribute("data-done", "false")
+      expect(step3).not.toHaveAttribute("aria-current")
+      expect(step3).toHaveAttribute("data-done", "false")
     })
   })
 
@@ -105,7 +98,10 @@ describe("PlanGenerationScreen", () => {
       act(() => {
         vi.advanceTimersByTime(1500)
       })
-      expect(getIndicator("Analyzing variables")).toHaveClass("bg-accent")
+      expect(getIndicator("Analyzing variables")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
     })
 
     it("marks first two steps complete after 3000ms", () => {
@@ -119,9 +115,18 @@ describe("PlanGenerationScreen", () => {
       act(() => {
         vi.advanceTimersByTime(3000)
       })
-      expect(getIndicator("Analyzing variables")).toHaveClass("bg-accent")
-      expect(getIndicator("Structuring progression")).toHaveClass("bg-accent")
-      expect(getIndicator("Generating schedule")).not.toHaveClass("bg-accent")
+      expect(getIndicator("Analyzing variables")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
+      expect(getIndicator("Structuring progression")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
+      expect(getIndicator("Generating schedule")).toHaveAttribute(
+        "data-done",
+        "false"
+      )
     })
   })
 
@@ -147,9 +152,18 @@ describe("PlanGenerationScreen", () => {
         await Promise.resolve()
         await Promise.resolve()
       })
-      expect(getIndicator("Analyzing variables")).toHaveClass("bg-accent")
-      expect(getIndicator("Structuring progression")).toHaveClass("bg-accent")
-      expect(getIndicator("Generating schedule")).toHaveClass("bg-accent")
+      expect(getIndicator("Analyzing variables")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
+      expect(getIndicator("Structuring progression")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
+      expect(getIndicator("Generating schedule")).toHaveAttribute(
+        "data-done",
+        "true"
+      )
     })
 
     it("calls onSuccess with the programId after 600ms delay", async () => {

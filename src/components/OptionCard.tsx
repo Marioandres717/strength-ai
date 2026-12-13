@@ -1,56 +1,62 @@
-import type React from "react"
+import { Circle, CircleCheck } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
+import "./onboarding.css"
 
 export interface OptionCardProps {
-  icon: string
+  icon: LucideIcon
   label: string
   sublabel?: string
+  detail?: string
   selected: boolean
   onSelect: () => void
 }
 
 export function OptionCard({
-  icon,
+  icon: Icon,
   label,
   sublabel,
+  detail,
   selected,
   onSelect,
-}: OptionCardProps): React.JSX.Element {
+}: OptionCardProps) {
   return (
     <button
+      type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`flex w-full cursor-pointer items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-200 ${
-        selected
-          ? "border-accent bg-surface-selected"
-          : "border-border bg-surface hover:border-border-hover"
-      }`}
+      className="onboarding-choice flex w-full items-center gap-4 p-4 text-left max-[359px]:gap-3 max-[359px]:p-3"
     >
-      <div className="bg-border flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl">
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="leading-snug font-semibold text-white">{label}</p>
+      <span className="onboarding-choice-icon grid size-12 shrink-0 place-items-center rounded-xl border max-[359px]:size-10">
+        <Icon aria-hidden="true" className="size-[22px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-[22px]/7 font-bold tracking-[-0.01em] max-[359px]:text-lg">
+            {label}
+          </span>
+          {detail && (
+            <span className="onboarding-detail rounded-full border px-2 py-0.5 text-[11px]/4 font-semibold">
+              {detail}
+            </span>
+          )}
+        </span>
         {sublabel && (
-          <p
-            data-testid="option-card-sublabel"
-            className="text-muted mt-0.5 text-sm leading-snug"
-          >
+          <span className="mt-0.5 block text-xs/4 text-(--onboarding-muted)">
             {sublabel}
-          </p>
+          </span>
         )}
-      </div>
-      <div
-        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
-          selected ? "border-accent" : "border-border-hover"
-        }`}
-      >
-        {selected && (
-          <div
-            data-testid="option-card-dot"
-            className="bg-accent h-2.5 w-2.5 rounded-full"
-          />
-        )}
-      </div>
+      </span>
+      {selected ? (
+        <CircleCheck
+          aria-hidden="true"
+          className="size-5 shrink-0 text-(--onboarding-accent)"
+        />
+      ) : (
+        <Circle
+          aria-hidden="true"
+          className="size-5 shrink-0 text-(--onboarding-border-strong)"
+        />
+      )}
     </button>
   )
 }
