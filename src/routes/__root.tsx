@@ -101,6 +101,7 @@ function RootLayout() {
   const bare =
     onboarding ||
     workoutPreview ||
+    pathname.replace(/\/$/, "") === "/on-demand-workouts/new" ||
     pathname.startsWith("/session/") ||
     pathname.startsWith("/workout/") ||
     pathname.startsWith("/feedback/")

@@ -65,6 +65,41 @@ beforeEach(() => {
 })
 
 describe("on-demand request status", () => {
+  it("submits a preset with the form overrides and shows the saved preview", async () => {
+    api.generate.mockResolvedValueOnce({
+      status: "saved",
+      requestId: "submitted",
+      onDemandWorkoutId: "workout-1",
+      preview: {},
+    })
+    render(<OnDemandWorkoutGeneratePage />)
+    await screen.findByRole("heading", { name: "Recent requests" })
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "40 min DB Upper & Arms" })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "60 min" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Hypertrophy" }))
+    fireEvent.click(screen.getByRole("button", { name: "Generate workout" }))
+
+    expect(
+      await screen.findByRole("link", { name: "Preview workout" })
+    ).toBeVisible()
+    const requestId = localStorage.getItem("on-demand-generation-request")
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(api.generate).toHaveBeenCalledWith({
+      data: {
+        requestId,
+        prompt: "40 min, dumbbells only, upper body with an arms finisher",
+        timeMinutes: 60,
+        equipment: ["dumbbell"],
+        experience: "beginner",
+        focus: "hypertrophy",
+        units: "kg",
+      },
+    })
+  })
+
   it("selects requests and confirms checking an unchanged status", async () => {
     render(<OnDemandWorkoutGeneratePage />)
     fireEvent.click(

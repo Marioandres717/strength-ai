@@ -185,13 +185,9 @@ test("generation uses profile defaults and regeneration retains the source promp
     .run()
   await page.goto("/on-demand-workouts/new")
   await expect(page.getByLabel("Minutes available")).toHaveValue("45")
-  await expect(page.getByLabel("Experience", { exact: true })).toHaveValue(
-    "advanced"
-  )
+  await expect(page.getByRole("radio", { name: "Advanced" })).toBeChecked()
   await expect(page.getByLabel("Display units")).toHaveValue("lbs")
-  await expect(page.getByLabel("Focus", { exact: true })).toHaveValue(
-    "strength"
-  )
+  await expect(page.getByRole("radio", { name: "Strength" })).toBeChecked()
   await expect(
     page.getByRole("checkbox", { name: "barbell", exact: true })
   ).toBeChecked()
@@ -202,6 +198,7 @@ test("generation uses profile defaults and regeneration retains the source promp
   await expect(page.getByLabel("What do you want to train?")).toHaveValue(
     preview.prompt
   )
+  await expect(page.getByLabel("What should change?")).toBeVisible()
 })
 
 test("prompt edits preserve explicit time and equipment overrides", async ({
@@ -218,6 +215,48 @@ test("prompt edits preserve explicit time and equipment overrides", async ({
   await expect(
     page.getByRole("checkbox", { name: "bench", exact: true })
   ).toBeChecked()
+  await page.getByRole("button", { name: "30 min Hotel Core & Legs" }).click()
+  await expect(prompt).toHaveValue(/hotel room bodyweight/)
+  await expect(page.getByLabel("Minutes available")).toHaveValue("20")
+  await expect(
+    page.getByRole("checkbox", { name: "bench", exact: true })
+  ).toBeChecked()
+  await page.getByRole("button", { name: "Clear prompt" }).click()
+  await expect(prompt).toBeFocused()
+  await expect(prompt).toHaveValue("")
+  await expect(
+    page.getByRole("button", { name: "Generate workout" })
+  ).toBeDisabled()
+})
+
+test("duration shortcuts retain valid custom times and block invalid submissions", async ({
+  page,
+}) => {
+  await page.goto("/on-demand-workouts/new")
+  await page.getByRole("button", { name: "40 min DB Upper & Arms" }).click()
+  const time = page.getByLabel("Minutes available")
+  await expect(time).toHaveValue("40")
+  await expect(
+    page.getByRole("checkbox", { name: "dumbbell", exact: true })
+  ).toBeChecked()
+
+  const shortcut = page.getByRole("button", { name: "60 min", exact: true })
+  await shortcut.click()
+  await expect(shortcut).toHaveAttribute("aria-pressed", "true")
+  await expect(time).toHaveValue("60")
+  await time.fill("37")
+  await expect(shortcut).toHaveAttribute("aria-pressed", "false")
+  await time.fill("121")
+  await page.getByRole("button", { name: "Generate workout" }).click()
+  await expect(time).toBeFocused()
+  expect(
+    await time.evaluate(
+      (input: HTMLInputElement) => input.validity.rangeOverflow
+    )
+  ).toBe(true)
+  await expect(
+    page.getByRole("button", { name: "Generate workout" })
+  ).toBeEnabled()
 })
 
 test("a remote deletion prevents cached previews and new starts", async ({
