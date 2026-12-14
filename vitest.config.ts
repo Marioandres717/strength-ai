@@ -37,8 +37,17 @@ export default defineConfig({
         test: {
           environment: "happy-dom",
           globals: true,
+          env: {
+            ON_DEMAND_WORKOUT_DAILY_CAP: "5",
+            ON_DEMAND_WORKOUT_DISABLE_DAILY_CAP: "false",
+          },
           setupFiles: ["./src/test/setup.ts"],
-          exclude: [...configDefaults.exclude, "e2e/**", "e2e-dev/**"],
+          exclude: [
+            ...configDefaults.exclude,
+            "e2e/**",
+            "e2e-dev/**",
+            ".agents/skills/stitch-extract-design-md/**",
+          ],
         },
       },
       {

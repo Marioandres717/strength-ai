@@ -1,16 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, fn } from "storybook/test"
+import { expect } from "storybook/test"
 import { OnboardingPage } from "./OnboardingPage"
-import type { PlanGenerator } from "./PlanGenerationScreen"
 
 const meta = {
   title: "Onboarding/Pages/Onboarding",
   parameters: { layout: "fullscreen" },
   component: OnboardingPage,
   args: {
-    generatePlan: fn<PlanGenerator>().mockRejectedValue(
-      new Error("Could not generate your program. Try again.")
-    ),
+    generatePlan: () =>
+      Promise.reject(new Error("Could not generate your program. Try again.")),
   },
 } satisfies Meta<typeof OnboardingPage>
 export default meta
