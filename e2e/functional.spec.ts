@@ -59,8 +59,16 @@ test.describe("empty database", () => {
     ).toBeVisible()
     await page.getByRole("link", { name: "Generate a Workout" }).click()
     await expect(page).toHaveURL(/\/on-demand-workouts\/new$/)
-    await expect(page.getByLabel("Experience")).toHaveValue("intermediate")
-    await expect(page.getByLabel("Focus")).toHaveValue("strength")
+    await expect(
+      page
+        .getByRole("group", { name: "Experience" })
+        .getByRole("radio", { name: "Intermediate" })
+    ).toBeChecked()
+    await expect(
+      page
+        .getByRole("group", { name: "Focus" })
+        .getByRole("radio", { name: "Strength" })
+    ).toBeChecked()
   })
 })
 
@@ -178,9 +186,22 @@ test.describe("mobile workout", () => {
 
     await expect(page).toHaveURL(/\/feedback\//)
     await expect(
-      page.getByRole("heading", { name: "Session Logged" })
+      page.getByRole("heading", { name: "Session Complete!" })
     ).toBeVisible()
-    await expect(page.getByText("102.5 kg")).toBeVisible()
+    await expect(page.getByText("102.5 kg", { exact: true })).toBeVisible()
+    const feedbackLink = page.getByRole("link", {
+      name: "Log Feedback & Finish",
+    })
+    await feedbackLink.click()
+    await expect(page).toHaveURL(/\?step=feedback$/)
+    await expect(
+      page.getByRole("heading", { name: "Session Feedback" })
+    ).toBeVisible()
+    await page.goBack()
+    await expect(
+      page.getByRole("heading", { name: "Session Complete!" })
+    ).toBeVisible()
+    await feedbackLink.click()
 
     const fatigue = page.getByRole("slider", {
       name: "Perceived fatigue from 1 to 5",

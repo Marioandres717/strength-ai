@@ -3,15 +3,20 @@ import { useRouter } from "@tanstack/react-router"
 import { createFileRoute } from "@tanstack/react-router"
 import { loadWorkoutFeedback } from "../../lib/workoutPersistence"
 import { FeedbackPage } from "../../components/feedback/FeedbackPage"
+import { WorkoutCompletePage } from "../../components/feedback/WorkoutCompletePage"
 
 export const Route = createFileRoute("/feedback/$id")({
   ssr: false,
+  validateSearch: (search): { step?: "feedback" } => ({
+    step: search.step === "feedback" ? "feedback" : undefined,
+  }),
   loader: ({ params }) => loadWorkoutFeedback(params.id),
   component: Component,
 })
 
 function Component() {
   const data = Route.useLoaderData()
+  const { step } = Route.useSearch()
   const router = useRouter()
   useEffect(() => {
     if (!data.pendingSync) return
@@ -23,14 +28,9 @@ function Component() {
     update()
     return () => window.removeEventListener("strength-sync-status", update)
   }, [data.pendingSync, router])
-  return (
-    <FeedbackPage
-      workoutLogId={data.workoutLogId}
-      sessionName={data.sessionName}
-      progressionChanges={data.progressionChanges}
-      units={data.units}
-      returnTo={data.returnTo}
-      pendingSync={data.pendingSync}
-    />
+  return step === "feedback" ? (
+    <FeedbackPage key={data.workoutLogId} {...data} />
+  ) : (
+    <WorkoutCompletePage {...data} />
   )
 }

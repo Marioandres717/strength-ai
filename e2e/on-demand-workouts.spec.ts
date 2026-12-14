@@ -334,8 +334,10 @@ test("resuming a cached run merges remote sets and completion", async ({
   await page.reload()
   await expect(page).toHaveURL(new RegExp(`/feedback/${runId}$`))
   await expect(
-    page.getByRole("button", { name: "Save & Finish" })
+    page.getByRole("heading", { name: "Session Complete!" })
   ).toBeVisible()
+  await page.getByRole("link", { name: "Return to Workout Library" }).click()
+  await expect(page).toHaveURL(/\/on-demand-workouts\/?$/)
 })
 
 test("remote refresh preserves pending local sets and their outbox commands", async ({
@@ -465,6 +467,13 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
   await expect(
     offline.getByText(/Saved on this device; sync pending/).first()
   ).toBeVisible()
+  await expect(
+    offline.getByRole("heading", { name: "Session Complete!" })
+  ).toBeVisible()
+  await expect(
+    offline.getByText("Sets Logged", { exact: true }).locator("..")
+  ).toContainText("2")
+  await offline.getByRole("link", { name: "Log Feedback & Finish" }).click()
   await offline
     .getByRole("textbox", { name: "Training Notes" })
     .fill("Completed offline.")

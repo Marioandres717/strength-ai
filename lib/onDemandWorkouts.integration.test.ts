@@ -522,10 +522,18 @@ describe("immutable runs and program isolation", () => {
       100
     )
     expect(workoutHistory(context.db).recent[0].fatigue).toBe(5)
-    expect(
-      (await getFeedbackDataOperation(context.db, { workoutLogId: id }))
-        .progressionChanges
-    ).toEqual([])
+    const feedback = await getFeedbackDataOperation(context.db, {
+      workoutLogId: id,
+    })
+    expect(feedback.progressionChanges).toEqual([])
+    expect(feedback.telemetry).toEqual({
+      volumeKg: 1200,
+      setsLogged: 1,
+      elapsedSeconds:
+        Math.floor(completedAt.getTime() / 1000) -
+        Math.floor(Date.parse(startedAt) / 1000),
+      averageRir: 5,
+    })
     deleteOnDemandWorkoutOperation(context.db, preview.id)
     expect(listOnDemandWorkoutsOperation(context.db).items).toHaveLength(0)
     expect(getWorkoutRunOperation(context.db, id).snapshot).toEqual(
