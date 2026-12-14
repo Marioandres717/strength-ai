@@ -15,7 +15,8 @@ test("dashboard @visual", async ({ page }) => {
 })
 
 test.describe("workout states", () => {
-  test.use({ scenario: "visual-workout" })
+  // Keep the service-worker update notice out of the steady workout captures.
+  test.use({ scenario: "visual-workout", serviceWorkers: "block" })
 
   test.beforeEach(async ({ page }) => {
     // Freeze elapsed/rest calculations while letting hydration timers run.
@@ -27,7 +28,9 @@ test.describe("workout states", () => {
     await expect(
       page.getByRole("heading", { name: "Barbell Bench Press" })
     ).toBeVisible()
-    await expect(page.getByText("All workouts synced.")).toBeVisible()
+    await expect(
+      page.getByText("All workouts synced.", { exact: true })
+    ).toBeVisible()
     await expect(page.getByText("00:00", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot("active-set.png", { fullPage: true })
   })
@@ -45,7 +48,9 @@ test.describe("workout states", () => {
       page.getByRole("heading", { name: "Upcoming Set 2" })
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Log Set 2" })).toBeVisible()
-    await expect(page.getByText("All workouts synced.")).toBeVisible()
+    await expect(
+      page.getByText("All workouts synced.", { exact: true })
+    ).toBeVisible()
     await expect(page.getByText("Some sets are still syncing…")).toHaveCount(0)
     await expect(page.getByText("00:00", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot("rest-timer.png", { fullPage: true })
