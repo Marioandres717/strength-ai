@@ -1,0 +1,170 @@
+@font-face {
+  font-family: "Library Manrope";
+  src: url("../onboarding-assets/manrope-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.workout-library {
+  --library-canvas: #08080a;
+  --library-base: #0e0f12;
+  --library-panel: #14161b;
+  --library-border: #1e2229;
+  --library-outline: #2d3440;
+  --library-text: #e5e1e4;
+  --library-muted: #9ea8b6;
+  --library-mint: #6fffdb;
+  --library-accent: #00e5be;
+  --library-ink: #002019;
+  background: var(--library-canvas);
+  color: var(--library-text);
+  color-scheme: dark;
+  font-family: "Library Manrope", var(--font-sans);
+}
+
+.workout-library .library-content {
+  display: flex;
+  min-height: calc(100dvh - 3.5rem);
+  max-width: 28rem;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-inline: auto;
+  border-inline: 1px solid var(--library-border);
+  background: var(--library-base);
+  padding: 1.5rem clamp(0.875rem, 5vw, 1.25rem)
+    max(2rem, env(safe-area-inset-bottom));
+}
+
+.workout-library .library-muted {
+  color: var(--library-muted);
+}
+
+.workout-library .library-completion {
+  color: var(--library-text);
+}
+
+.workout-library .library-generate {
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  background: var(--library-accent);
+  color: var(--library-ink);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 35%),
+    0 8px 24px -6px rgb(0 229 190 / 32%);
+  font-size: 1.25rem;
+  font-weight: 750;
+  white-space: normal;
+}
+
+.workout-library .library-generate:hover {
+  background: var(--library-mint);
+}
+
+.workout-library .library-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.875rem;
+  border: 1px solid var(--library-outline);
+  border-radius: 1rem;
+  background: var(--library-panel);
+  box-shadow: inset 0 1px rgb(255 255 255 / 5%);
+  padding: clamp(0.875rem, 5vw, 1.25rem);
+}
+
+.workout-library .library-excerpt {
+  overflow-wrap: anywhere;
+  border: 1px solid var(--library-border);
+  border-radius: 0.75rem;
+  background: var(--library-base);
+  padding: 0.625rem 0.875rem;
+  color: #b9cac3;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.workout-library .library-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--library-border);
+  padding-top: 0.25rem;
+}
+
+.workout-library .library-offline-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--library-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.workout-library .library-offline-status[data-ready="true"] {
+  color: var(--library-mint);
+}
+
+.workout-library .library-preview {
+  display: inline-flex;
+  min-height: 3rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-end: -0.5rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.5rem;
+  color: var(--library-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.workout-library .library-preview:hover {
+  color: var(--library-mint);
+  text-decoration: underline;
+}
+
+.workout-library .library-load-more {
+  min-height: 3rem;
+  width: 100%;
+  border-color: var(--library-outline);
+  border-radius: 0.75rem;
+  background: var(--library-panel);
+  color: var(--library-text);
+}
+
+.workout-library .library-load-more:hover {
+  border-color: var(--library-accent);
+  background: var(--library-panel);
+  color: var(--library-text);
+}
+
+.workout-library .library-error {
+  color: #ffb4ab;
+  font-size: 0.875rem;
+}
+
+.workout-library .library-empty {
+  align-items: center;
+  gap: 0.75rem;
+  border-color: var(--library-border);
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.workout-library .library-empty-icon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 1px solid var(--library-outline);
+  border-radius: 0.75rem;
+  background: var(--library-base);
+  color: var(--library-muted);
+}
+
+.workout-library :is(a, button):focus-visible {
+  outline: 2px solid var(--library-mint);
+  outline-offset: 3px;
+}

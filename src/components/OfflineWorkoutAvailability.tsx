@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react"
+import { CloudCheck, CloudDownload } from "lucide-react"
 import { repositoryGet } from "../lib/offline/workoutRepository"
 import type { CachedDefinition } from "../lib/workoutPersistence"
 
-export function OfflineWorkoutAvailability({ id }: { id: string }) {
+export function OfflineWorkoutAvailability({
+  id,
+  variant,
+}: {
+  id: string
+  variant?: "library"
+}) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     let active = true
@@ -30,10 +37,27 @@ export function OfflineWorkoutAvailability({ id }: { id: string }) {
       navigator.serviceWorker?.removeEventListener("controllerchange", update)
     }
   }, [id])
-  return <OfflineAvailabilityMessage ready={ready} />
+  return <OfflineAvailabilityMessage ready={ready} variant={variant} />
 }
 
-export function OfflineAvailabilityMessage({ ready }: { ready: boolean }) {
+export function OfflineAvailabilityMessage({
+  ready,
+  variant,
+}: {
+  ready: boolean
+  variant?: "library"
+}) {
+  if (variant === "library") {
+    const Icon = ready ? CloudCheck : CloudDownload
+    return (
+      <p className="library-offline-status" data-ready={ready}>
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {ready
+          ? "Available offline on this device"
+          : "Open online to download for offline use"}
+      </p>
+    )
+  }
   return (
     <p className="text-muted text-xs">
       {ready
