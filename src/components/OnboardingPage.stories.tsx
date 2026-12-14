@@ -9,6 +9,7 @@ const meta = {
   args: {
     generatePlan: () =>
       Promise.reject(new Error("Could not generate your program. Try again.")),
+    saveProfile: () => Promise.reject(new Error("Could not save your setup.")),
   },
 } satisfies Meta<typeof OnboardingPage>
 export default meta
@@ -53,6 +54,18 @@ const enterNotes: Play = async (context) => {
 }
 
 export const NotesEntered: Story = { play: enterNotes }
+
+export const SaveSetupError: Story = {
+  play: async (context) => {
+    await enterNotes(context)
+    await context.userEvent.click(
+      context.canvas.getByRole("button", { name: "Skip for now" })
+    )
+    await expect(await context.canvas.findByRole("alert")).toHaveTextContent(
+      "Could not save your setup."
+    )
+  },
+}
 
 export const GenerationError: Story = {
   play: async (context) => {

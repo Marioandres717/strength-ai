@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { plannedExercise } from "../lib/schema"
+import { plannedExercise, program, userProfile } from "../lib/schema"
 import { completeSessionOperation } from "../src/functions/completeSession.server"
 import {
   E2E_IDS,
@@ -20,6 +20,47 @@ test.describe("empty database", () => {
       page.getByRole("heading", { name: "What's your goal?" })
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled()
+  })
+
+  test("skips plan generation and opens the on-demand generator with saved defaults", async ({
+    page,
+    e2eDb,
+  }) => {
+    await page.goto("/")
+    const next = page.getByRole("button", { name: "Continue" })
+    await page.getByRole("button", { name: /^Strength/ }).click()
+    await next.click()
+    await page.getByRole("button", { name: /^Home Gym/ }).click()
+    await next.click()
+    await page.getByRole("button", { name: /^Intermediate/ }).click()
+    await next.click()
+    await page.getByRole("button", { name: "4 days" }).click()
+    await page.getByRole("button", { name: "60 min" }).click()
+    await next.click()
+    await page
+      .getByRole("textbox", { name: "Training notes (optional)" })
+      .fill("Prefer neutral-grip pressing")
+    await page.getByRole("button", { name: "Skip for now" }).click()
+
+    await expect(page).toHaveURL("/")
+    await expect(
+      page.getByRole("heading", { name: "How do you want to train?" })
+    ).toBeVisible()
+    expect(e2eDb.db.select().from(userProfile).get()).toMatchObject({
+      experience: "intermediate",
+      sessionLengthMin: 60,
+      customDirectives: "Prefer neutral-grip pressing",
+    })
+    expect(e2eDb.db.select().from(program).all()).toHaveLength(0)
+
+    await page.reload()
+    await expect(
+      page.getByRole("button", { name: "Build a 4-Week Plan" })
+    ).toBeVisible()
+    await page.getByRole("link", { name: "Generate a Workout" }).click()
+    await expect(page).toHaveURL(/\/on-demand-workouts\/new$/)
+    await expect(page.getByLabel("Experience")).toHaveValue("intermediate")
+    await expect(page.getByLabel("Focus")).toHaveValue("strength")
   })
 })
 
