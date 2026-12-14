@@ -21,6 +21,20 @@ test("dashboard @visual", async ({ page }) => {
   await expect(page).toHaveScreenshot("dashboard.png", { fullPage: true })
 })
 
+test("active program @visual", async ({ page }) => {
+  await page.goto("/plan")
+  await expect(
+    page.getByRole("heading", { name: "Focused Strength Block" })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("tab", { name: "Week 1", selected: true })
+  ).toBeVisible()
+  await expect(
+    page.getByText("All workouts synced.", { exact: true })
+  ).toBeVisible()
+  await expect(page).toHaveScreenshot("active-program.png", { fullPage: true })
+})
+
 test.describe("workout states", () => {
   test.use({ scenario: "visual-workout" })
 

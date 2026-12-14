@@ -1,5 +1,10 @@
 import { eq } from "drizzle-orm"
-import { plannedExercise, program, userProfile } from "../lib/schema"
+import {
+  plannedExercise,
+  program,
+  sessionTemplate,
+  userProfile,
+} from "../lib/schema"
 import { completeSessionOperation } from "../src/functions/completeSession.server"
 import {
   E2E_IDS,
@@ -120,6 +125,49 @@ test.describe("active program", () => {
     await expect(
       page.getByRole("heading", { name: "Barbell Bench Press" })
     ).toBeVisible()
+  })
+
+  test("saved units and swapped days carry through to the plan", async ({
+    page,
+    e2eDb,
+  }) => {
+    e2eDb.db
+      .update(sessionTemplate)
+      .set({ weekNumber: 1, orderIndex: 1, dayLabel: "Upper Volume" })
+      .where(eq(sessionTemplate.id, E2E_IDS.futureSession))
+      .run()
+
+    await page.goto("/")
+    await page.getByRole("button", { name: "lbs" }).click()
+    await expect(page.getByRole("button", { name: "lbs" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    await page.getByText("Swap workout days", { exact: true }).click()
+    await page
+      .getByRole("combobox", { name: "First workout" })
+      .selectOption(E2E_IDS.currentSession)
+    await page
+      .getByRole("combobox", { name: "Second workout" })
+      .selectOption(E2E_IDS.futureSession)
+    await page.getByRole("button", { name: "Swap days" }).click()
+    await expect(
+      page.getByRole("link", { name: /Start Session/ })
+    ).toHaveAttribute("href", `/session/${E2E_IDS.futureSession}`)
+
+    await page.getByRole("link", { name: "View full plan" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Upper Volume" })
+    ).toBeVisible()
+    await expect(page.getByRole("article").first()).toContainText(
+      "Upper Volume"
+    )
+    await expect(page.getByRole("article").first()).toContainText("220.5 lbs")
+    await page.getByRole("link", { name: "Back to Today" }).click()
+    await expect(page.getByRole("button", { name: "lbs" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
   })
 })
 

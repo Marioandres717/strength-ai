@@ -89,10 +89,10 @@ describe("WeekGrid", () => {
   })
 
   describe("session status labels", () => {
-    it("shows 'Done' for a session with a completed workout log", () => {
+    it("shows 'Completed' for a session with a completed workout log", () => {
       const completed = makeSession("s1", "Upper A", makeCompletedLog("s1"))
       render(<WeekGrid sessions={[completed]} nextSession={null} />)
-      expect(screen.getByText("Done")).toBeInTheDocument()
+      expect(screen.getByText("Completed")).toBeInTheDocument()
     })
 
     it("shows 'Next' for the session that matches nextSession", () => {
@@ -109,52 +109,52 @@ describe("WeekGrid", () => {
       expect(screen.getByText("Missed")).toBeInTheDocument()
     })
 
-    it("shows '—' for future sessions after the next session", () => {
+    it("shows 'Upcoming' for future sessions after the next session", () => {
       const next = makeSession("s1", "Upper A")
       const future = makeSession("s2", "Lower B")
       render(<WeekGrid sessions={[next, future]} nextSession={next} />)
-      expect(screen.getByText("—")).toBeInTheDocument()
+      expect(screen.getByText("Upcoming")).toBeInTheDocument()
     })
 
-    it("shows '—' for all sessions when nextSession is null and none are completed", () => {
+    it("shows 'Upcoming' for all sessions when nextSession is null and none are completed", () => {
       const s1 = makeSession("s1", "Upper A")
       const s2 = makeSession("s2", "Lower B")
       render(<WeekGrid sessions={[s1, s2]} nextSession={null} />)
-      const dashes = screen.getAllByText("—")
+      const dashes = screen.getAllByText("Upcoming")
       expect(dashes).toHaveLength(2)
     })
   })
 
-  describe("'next' cell styling", () => {
-    it("applies border-accent class to the cell with 'next' status", () => {
+  describe("'next' row state", () => {
+    it("marks the next row", () => {
       const next = makeSession("s1", "Upper A")
       const future = makeSession("s2", "Lower B")
       render(<WeekGrid sessions={[next, future]} nextSession={next} />)
 
       // data-status="next" is set on the next cell
       const nextCell = screen.getByTestId("week-grid-cell-next")
-      expect(nextCell.className).toMatch(/border-accent/)
+      expect(nextCell).toHaveAttribute("data-status", "next")
     })
 
-    it("does not apply border-accent to a non-next cell", () => {
+    it("marks a later row as upcoming", () => {
       const next = makeSession("s1", "Upper A")
       const future = makeSession("s2", "Lower B")
       render(<WeekGrid sessions={[next, future]} nextSession={next} />)
 
       const upcomingCell = screen.getByTestId("week-grid-cell-upcoming")
-      expect(upcomingCell.className).not.toMatch(/border-accent/)
+      expect(upcomingCell).toHaveAttribute("data-status", "upcoming")
     })
   })
 
   describe("completed + next combination", () => {
-    it("shows 'Done', 'Next', and '—' for a mixed week", () => {
+    it("shows 'Completed', 'Next', and 'Upcoming' for a mixed week", () => {
       const done = makeSession("s1", "Upper A", makeCompletedLog("s1"))
       const next = makeSession("s2", "Lower B")
       const upcoming = makeSession("s3", "Push C")
       render(<WeekGrid sessions={[done, next, upcoming]} nextSession={next} />)
-      expect(screen.getByText("Done")).toBeInTheDocument()
+      expect(screen.getByText("Completed")).toBeInTheDocument()
       expect(screen.getByText("Next")).toBeInTheDocument()
-      expect(screen.getByText("—")).toBeInTheDocument()
+      expect(screen.getByText("Upcoming")).toBeInTheDocument()
     })
   })
 })

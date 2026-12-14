@@ -117,6 +117,26 @@ describe("PlanPage", () => {
     expect(coachNote.open).toBe(true)
 
     await user.click(screen.getByRole("button", { name: "Hide session" }))
-    expect(screen.queryByText("Back Squat")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Back Squat" })
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Rest 2:30")).not.toBeInTheDocument()
+  })
+
+  it("supports keyboard navigation while marking the current week", async () => {
+    const user = userEvent.setup()
+    render(<PlanPage data={data} />)
+
+    await user.click(screen.getByRole("tab", { name: "Week 2" }))
+    await user.keyboard("{ArrowRight}")
+
+    expect(
+      screen.getByRole("tab", { name: "Week 3", selected: true })
+    ).toHaveFocus()
+    expect(screen.getByRole("tab", { name: "Week 2" })).toHaveAttribute(
+      "aria-current",
+      "true"
+    )
+    expect(screen.getByRole("heading", { name: "Week 3" })).toBeVisible()
   })
 })

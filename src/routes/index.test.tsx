@@ -208,7 +208,24 @@ describe("DashboardPage", () => {
 
     it("renders progress bar with correct session count", () => {
       render(<DashboardPage data={activeData} />)
-      expect(screen.getByText("0 of 2 sessions this week")).toBeInTheDocument()
+      expect(screen.getByText("0 of 2 sessions completed")).toBeInTheDocument()
+    })
+
+    it("shows the empty week and keeps the full plan reachable", () => {
+      render(
+        <DashboardPage
+          data={{ ...activeData, sessionsThisWeek: [], nextSession: null }}
+        />
+      )
+      expect(
+        screen.getByText("No sessions are scheduled for this week.")
+      ).toBeVisible()
+      expect(
+        screen.getByRole("link", { name: "View full plan" })
+      ).toHaveAttribute("href", "/plan")
+      expect(
+        screen.queryByRole("link", { name: "Start Session" })
+      ).not.toBeInTheDocument()
     })
 
     it("renders AI Rationale in program footer", () => {
