@@ -93,9 +93,14 @@ function RootLayout() {
     }
   }, [])
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const workoutPreview = useRouterState({
+    select: (s) =>
+      s.matches.some((match) => match.routeId === "/on-demand-workouts/$id"),
+  })
   const onboarding = pathname === "/onboarding"
   const bare =
     onboarding ||
+    workoutPreview ||
     pathname.startsWith("/session/") ||
     pathname.startsWith("/workout/") ||
     pathname.startsWith("/feedback/")

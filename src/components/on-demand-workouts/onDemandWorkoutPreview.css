@@ -1,0 +1,213 @@
+﻿@font-face {
+  font-family: "Preview Manrope";
+  src: url("../onboarding-assets/manrope-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+.workout-preview {
+  --preview-canvas: #08080a;
+  --preview-surface: #0e0f12;
+  --preview-elevated: #14161b;
+  --preview-overlay: #1a1d24;
+  --preview-active: #08211d;
+  --preview-border: #1e2229;
+  --preview-ink: #e5e1e4;
+  --preview-muted: #9ea8b6;
+  --preview-accent: #6fffdb;
+  --preview-mint: #00e5be;
+
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--preview-canvas);
+  color: var(--preview-ink);
+  color-scheme: dark;
+  font-family: "Preview Manrope", var(--font-sans);
+}
+
+.workout-preview-width {
+  width: min(100%, 480px);
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+
+.workout-preview-header {
+  border-bottom: 1px solid var(--preview-border);
+  margin-bottom: 12px;
+  padding-block: 10px;
+}
+
+.preview-label {
+  color: var(--preview-muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.preview-title {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.preview-muted,
+.preview-availability,
+.preview-availability p {
+  color: var(--preview-muted);
+}
+
+.preview-availability {
+  align-self: flex-start;
+  background: var(--preview-elevated);
+}
+
+.preview-accent,
+.preview-chip svg {
+  color: var(--preview-accent);
+}
+
+.preview-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: var(--preview-elevated);
+  color: var(--preview-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.preview-chip svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.preview-rationale {
+  background:
+    radial-gradient(
+      ellipse at bottom right,
+      rgb(111 255 219 / 10%),
+      transparent 55%
+    ),
+    var(--preview-active);
+}
+
+.preview-rationale-icon,
+.preview-inset {
+  background: var(--preview-elevated);
+}
+
+.preview-rationale-icon {
+  color: var(--preview-accent);
+}
+
+.preview-panel {
+  border: 1px solid var(--preview-border);
+  background: var(--preview-surface);
+}
+
+.preview-movement-number {
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: var(--preview-active);
+  color: var(--preview-accent);
+}
+
+.preview-metric {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.preview-cue {
+  background: var(--preview-elevated);
+}
+
+.workout-preview .preview-primary {
+  border-radius: 16px;
+  background: var(--preview-mint);
+  color: #002019;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.workout-preview .preview-primary:hover {
+  background: var(--preview-accent);
+}
+
+.workout-preview .preview-secondary,
+.preview-select {
+  border-radius: 10px;
+  background: var(--preview-elevated);
+  color: var(--preview-ink);
+  font-weight: 700;
+}
+
+.workout-preview .preview-secondary:hover,
+.workout-preview .preview-quiet:hover {
+  background: var(--preview-overlay);
+  color: var(--preview-ink);
+}
+
+.workout-preview
+  :is(.preview-primary, .preview-secondary)[aria-disabled="true"],
+.preview-select:disabled {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.preview-secondary svg {
+  color: var(--preview-accent);
+}
+
+.workout-preview .preview-quiet,
+.preview-swap {
+  color: var(--preview-muted);
+}
+
+.preview-select {
+  width: min(13rem, 100%);
+  border: 1px solid #2d3440;
+}
+
+.workout-preview :is(button, a, select):focus-visible {
+  outline: 2px solid var(--preview-accent);
+  outline-offset: 2px;
+}
+
+.workout-preview-tray {
+  border-top: 1px solid var(--preview-border);
+  padding-block: 8px max(10px, env(safe-area-inset-bottom));
+  background: rgb(14 15 18 / 95%);
+  backdrop-filter: blur(12px);
+}
+
+.workout-preview .preview-error {
+  border-color: #69413e;
+  background: #241618;
+  color: #ffb4ab;
+}
+
+.preview-error [data-slot="alert-description"] {
+  color: var(--preview-ink);
+}
+
+@media (min-height: 701px) {
+  html:has(.workout-preview) {
+    scroll-padding-bottom: 15rem;
+  }
+
+  .workout-preview-tray {
+    position: sticky;
+    z-index: 10;
+    bottom: 0;
+  }
+}

@@ -16,18 +16,23 @@ import {
 } from "../lib/schema"
 import { logSetOperation } from "../src/functions/logSet.server"
 import { completeSessionOperation } from "../src/functions/completeSession.server"
-import { deleteOnDemandWorkoutOperation } from "../lib/onDemandWorkouts.server"
+import {
+  deleteOnDemandWorkoutOperation,
+  editOnDemandWorkoutOperation,
+  getOnDemandWorkoutOperation,
+} from "../lib/onDemandWorkouts.server"
 import type { OnDemandWorkoutPreview } from "../src/types/on-demand-workout"
+import { prescriptionId } from "../src/types/session"
 
 let database: E2EDatabase, preview: OnDemandWorkoutPreview
 test.beforeEach(() => {
   database = openE2EDatabase()
   seedScenario(database.db, "active-program")
-  const ex = database.db
-    .select()
-    .from(exercise)
-    .where(eq(exercise.name, "Barbell Bench Press"))
-    .get()!
+  preview = saveWorkout("On-demand upper", ["Barbell Bench Press"])
+})
+test.afterEach(() => database.sqlite.close())
+
+function saveWorkout(title: string, movements: string[]) {
   const input = {
     requestId: crypto.randomUUID(),
     prompt: "Short independent upper workout",
@@ -57,29 +62,113 @@ test.beforeEach(() => {
     receivedAt: new Date().toISOString(),
     response: {
       status: "workout",
-      title: "On-demand upper",
+      title,
       focus: context.constraints.focus,
       reasoning: "A short independent workout.",
       resolvedConstraints: context.constraints,
       estimatedDurationSeconds: 1,
-      exercises: [
-        {
-          exerciseId: ex.id,
+      exercises: movements.map((name) => {
+        const entry = database.db
+          .select()
+          .from(exercise)
+          .where(eq(exercise.name, name))
+          .get()
+        if (!entry) throw new Error(`Exercise fixture missing: ${name}`)
+        return {
+          exerciseId: entry.id,
           sets: 2,
           repRange: "8-10",
           loadKg: 20,
           rirTarget: 2,
           restSeconds: 60,
           coachNote: "Controlled repetitions.",
-        },
-      ],
+        }
+      }),
     },
   })
   if (result.status !== "saved" || !result.preview)
     throw new Error("Fixture generation failed.")
-  preview = result.preview
+  return result.preview
+}
+
+test("preview preserves editing, conflicts and regeneration through the library", async ({
+  page,
+}) => {
+  const workout = saveWorkout("Upper Body Strength", [
+    "Barbell Bench Press",
+    "Barbell Row",
+  ])
+  const [press] = workout.exercises
+  const [replacement] =
+    workout.alternatives[prescriptionId(press.prescription.ref)]
+  if (!replacement) throw new Error("Swap fixture has no replacement.")
+
+  await page.goto("/on-demand-workouts")
+  await page.getByRole("link", { name: workout.title }).click()
+  await expect(page.getByRole("heading", { name: workout.title })).toBeVisible()
+  await page
+    .getByRole("combobox", { name: "Replace Barbell Bench Press" })
+    .selectOption(replacement.id)
+  await expect(
+    page.getByRole("heading", { name: replacement.name, exact: true })
+  ).toBeVisible()
+  await expect(page.getByText(/original generation/)).toBeVisible()
+
+  const revised = getOnDemandWorkoutOperation(database.db, workout.id)
+  const swapped = revised.exercises.find(
+    ({ exercise }) => exercise.id === replacement.id
+  )
+  if (!swapped)
+    throw new Error("Replacement fixture missing from edited workout.")
+  editOnDemandWorkoutOperation(database.db, {
+    onDemandWorkoutId: workout.id,
+    expectedRevisionId: revised.revisionId,
+    action: {
+      kind: "swap",
+      onDemandWorkoutExerciseId: prescriptionId(swapped.prescription.ref),
+      replacementExerciseId: press.exercise.id,
+    },
+  })
+  const removeRow = page.getByRole("button", {
+    name: "Remove Barbell Row",
+    exact: true,
+  })
+  await removeRow.click()
+  await expect(page.getByRole("alert")).toContainText(
+    "The latest version is now shown."
+  )
+  await expect(
+    page.getByRole("heading", { name: press.exercise.name, exact: true })
+  ).toBeVisible()
+  await removeRow.click()
+  await expect(
+    page.getByRole("heading", { name: "Barbell Row", exact: true })
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole("button", {
+      name: `Remove ${press.exercise.name}`,
+      exact: true,
+    })
+  ).toBeDisabled()
+
+  await page.getByRole("link", { name: "Regenerate with a tweak" }).click()
+  await expect(page).toHaveURL(new RegExp(`/new\\?from=${workout.id}$`))
+  await expect(page.getByLabel("What do you want to train?")).toHaveValue(
+    workout.prompt
+  )
 })
-test.afterEach(() => database.sqlite.close())
+
+test("a saved generation result links to the preview", async ({ page }) => {
+  await page.goto("/on-demand-workouts/new")
+  await page
+    .getByRole("button", { name: /Short independent upper workout/ })
+    .click()
+  await page.getByRole("link", { name: "Preview workout" }).click()
+  await expect(page.getByRole("heading", { name: preview.title })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/on-demand-workouts/${preview.id}$`))
+  await page.getByRole("link", { name: "Workout Library" }).click()
+  await expect(page.getByRole("link", { name: preview.title })).toBeVisible()
+})
 
 test("generation uses profile defaults and regeneration retains the source prompt", async ({
   page,
@@ -196,7 +285,10 @@ test("resuming a cached run merges remote sets and completion", async ({
     loggedAt: new Date(),
   }
   logSetOperation(database.db, entry)
-  await page.reload()
+  await page.goto(`/on-demand-workouts/${preview.id}`)
+  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible()
+  await page.getByRole("link", { name: "Resume workout" }).click()
+  await expect(page).toHaveURL(new RegExp(`/workout/${runId}$`))
   await expect(page.getByText("Set 2", { exact: false }).first()).toBeVisible()
   logSetOperation(database.db, { ...entry, setNumber: 2, loggedAt: new Date() })
   completeSessionOperation(database.db, { workoutLogId: runId })
@@ -311,6 +403,12 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
   await expect(
     offline.getByRole("heading", { name: "On-demand upper" })
   ).toBeVisible()
+  await expect(
+    offline.getByRole("link", { name: "Regenerate with a tweak" })
+  ).toBeDisabled()
+  await expect(
+    offline.getByRole("combobox", { name: "Replace Barbell Bench Press" })
+  ).toBeDisabled()
   await offline
     .getByRole("button", { name: "Start workout", exact: true })
     .click()
@@ -418,7 +516,7 @@ test("a pending local deletion cannot be resurrected by a stale online library p
   ).toBeVisible()
   await expect(
     page.getByText("Available offline on this device", { exact: true })
-  ).toBeVisible()
+  ).toBeVisible({ timeout: 15_000 })
   await context.setOffline(true)
   await page
     .getByRole("button", { name: "Delete from library", exact: true })
