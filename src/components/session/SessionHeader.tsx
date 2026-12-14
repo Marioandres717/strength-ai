@@ -1,3 +1,5 @@
+import "./workoutExecution.css"
+
 interface SessionHeaderProps {
   title: string
   currentExerciseIndex: number
@@ -7,10 +9,10 @@ interface SessionHeaderProps {
   units: "kg" | "lbs"
 }
 
-function formatElapsed(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+export function formatWorkoutTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return `${minutes}:${String(remainder).padStart(2, "0")}`
 }
 
 export function SessionHeader({
@@ -22,54 +24,40 @@ export function SessionHeader({
   units,
 }: SessionHeaderProps) {
   return (
-    <div className="border-border pt-safe-top border-b px-5 pb-4">
-      {/* Top row: program name + menu */}
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <h1 className="text-lg leading-tight font-bold text-white">{title}</h1>
-        {/* Button below has no purpose */}
-        <button
-          type="button"
-          aria-label="Session options"
-          className="text-muted -mr-1 rounded-lg p-1"
-        >
-          <svg
-            className="h-5 w-5"
-            fill="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="5" r="1.5" />
-            <circle cx="12" cy="12" r="1.5" />
-            <circle cx="12" cy="19" r="1.5" />
-          </svg>
-        </button>
+    <header className="workout-execution border-b border-(--workout-line) pb-3">
+      <div className="mb-3 flex min-h-9 items-center gap-2.5">
+        <span
+          className="size-2 shrink-0 rounded-full bg-(--workout-mint)"
+          aria-hidden="true"
+        />
+        <h1 className="text-xs font-extrabold tracking-wider uppercase">
+          {title}
+        </h1>
       </div>
-
-      {/* Stats row */}
-      <div className="flex gap-5">
-        <div>
-          <p className="text-muted text-xs">Progress</p>
-          <p className="mt-0.5 text-sm font-bold text-white tabular-nums">
-            {currentExerciseIndex + 1}/{totalExercises}
-            <span className="text-muted ml-1 text-xs font-normal">
-              Exercises
+      <dl className="grid grid-cols-3 gap-2 text-sm font-bold tabular-nums">
+        <div className="workout-tile px-2.5 py-2 sm:px-3">
+          <dt className="workout-label">Progress</dt>
+          <dd>
+            {currentExerciseIndex + 1}
+            <span className="font-medium text-zinc-400">
+              /{totalExercises} Ex
             </span>
-          </p>
+          </dd>
         </div>
-        <div>
-          <p className="text-muted text-xs">Volume</p>
-          <p className="mt-0.5 text-sm font-bold text-white tabular-nums">
-            {totalVolumeKg.toLocaleString()}
-            <span className="text-muted ml-1 text-xs font-normal">{units}</span>
-          </p>
+        <div className="workout-tile px-2.5 py-2 sm:px-3">
+          <dt className="workout-label">Volume</dt>
+          <dd>
+            {totalVolumeKg.toLocaleString()}{" "}
+            <span className="text-[11px] text-zinc-400 uppercase">{units}</span>
+          </dd>
         </div>
-        <div>
-          <p className="text-muted text-xs">Elapsed</p>
-          <p className="mt-0.5 text-sm font-bold text-white tabular-nums">
-            {formatElapsed(elapsedSeconds)}
-          </p>
+        <div className="workout-tile px-2.5 py-2 sm:px-3">
+          <dt className="workout-label">Elapsed</dt>
+          <dd className="font-mono text-(--workout-mint)">
+            {formatWorkoutTime(elapsedSeconds).padStart(5, "0")}
+          </dd>
         </div>
-      </div>
-    </div>
+      </dl>
+    </header>
   )
 }

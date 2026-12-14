@@ -1,3 +1,6 @@
+import { useId, useState } from "react"
+import "./workoutExecution.css"
+
 interface SpinnerInputProps {
   label: string
   value: number
@@ -19,47 +22,77 @@ export function SpinnerInput({
   hint,
   onChange,
 }: SpinnerInputProps) {
-  const decrement = () => onChange(Math.max(min, value - step))
-  const increment = () => onChange(Math.min(max, value + step))
+  const id = useId()
+  const [draft, setDraft] = useState<string | null>(null)
+  const isWeight = unit === "kg" || unit === "lbs"
 
-  // Format display: show one decimal for non-integers, whole number otherwise
-  const display = Number.isInteger(value) ? String(value) : value.toFixed(1)
+  const adjust = (delta: number) => {
+    setDraft(null)
+    onChange(Math.max(min, Math.min(max, value + delta)))
+  }
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      {/* Label + hint */}
-      <div className="w-20 shrink-0">
-        <p className="text-sm font-semibold text-white">{label}</p>
-        {hint && <p className="text-muted mt-0.5 text-xs">{hint}</p>}
+    <div className="workout-execution workout-tile workout-stepper grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 p-2">
+      <div className="pl-1 min-[360px]:pl-2">
+        <label
+          htmlFor={id}
+          className="block text-xs font-extrabold tracking-wider uppercase"
+        >
+          {label}
+        </label>
+        {hint && (
+          <p
+            id={`${id}-hint`}
+            className="mt-0.5 text-[11px] font-medium text-zinc-400"
+          >
+            {hint}
+          </p>
+        )}
       </div>
-
-      {/* Spinner */}
-      <div className="flex flex-1 items-center justify-end gap-3">
+      <div className="flex items-center gap-1 min-[360px]:gap-3">
         <button
           type="button"
-          onClick={decrement}
-          disabled={value <= min}
+          onClick={() => adjust(-step)}
+          disabled={draft === null && value <= min}
           aria-label={`Decrease ${label}`}
-          className="border-border bg-surface flex h-14 w-14 items-center justify-center rounded-xl border text-2xl font-light text-white transition-opacity active:scale-95 disabled:opacity-30"
+          className="workout-control size-12 text-xl font-bold"
         >
           −
         </button>
-
-        <div className="flex min-w-20 flex-col items-center">
-          <output className="text-4xl leading-none font-bold text-white tabular-nums">
-            {display}
-          </output>
-          <span className="text-muted mt-1 text-xs tracking-wide uppercase">
+        <div className="relative h-12 w-14 text-center min-[360px]:w-16">
+          <input
+            id={id}
+            type="number"
+            required
+            min={min}
+            max={max}
+            step={isWeight ? "any" : 1}
+            inputMode={isWeight ? "decimal" : "numeric"}
+            aria-describedby={hint ? `${id}-unit ${id}-hint` : `${id}-unit`}
+            value={draft ?? value}
+            onChange={(event) => {
+              const input = event.currentTarget
+              setDraft(input.value)
+              if (input.validity.valid) onChange(input.valueAsNumber)
+            }}
+            onBlur={(event) => {
+              if (event.currentTarget.validity.valid) setDraft(null)
+            }}
+            className="workout-number h-full w-full rounded-lg bg-transparent pb-3 text-center font-mono text-xl font-bold tracking-tight text-white tabular-nums min-[360px]:text-2xl"
+          />
+          <span
+            id={`${id}-unit`}
+            className="pointer-events-none absolute inset-x-0 bottom-0.5 text-[9px] font-bold tracking-widest text-zinc-400 uppercase"
+          >
             {unit}
           </span>
         </div>
-
         <button
           type="button"
-          onClick={increment}
-          disabled={value >= max}
+          onClick={() => adjust(step)}
+          disabled={draft === null && value >= max}
           aria-label={`Increase ${label}`}
-          className="border-border bg-surface flex h-14 w-14 items-center justify-center rounded-xl border text-2xl font-light text-white transition-opacity active:scale-95 disabled:opacity-30"
+          className="workout-control size-12 text-xl font-bold"
         >
           +
         </button>

@@ -49,17 +49,17 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const MidSession: Story = {}
-export const FirstSet: Story = {
+export const RestBeforeNextExercise: Story = {
   args: {
     currentExerciseIndex: 0,
-    currentSetNumber: 1,
-    restSecondsRemaining: 0,
+    currentSetNumber: 3,
+    restSecondsRemaining: 90,
   },
 }
 export const FinalExercise: Story = {
   args: {
     currentExerciseIndex: 2,
-    currentSetNumber: 3,
-    restSecondsRemaining: 0,
+    currentSetNumber: 2,
+    restSecondsRemaining: 15,
   },
 }

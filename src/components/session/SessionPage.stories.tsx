@@ -8,7 +8,7 @@ const persistedSet = {
   weightKg: 80,
   reps: 6,
   rirActual: 2,
-  loggedAt: new Date(),
+  loggedAt: new Date("2026-01-01T12:00:00Z"),
 }
 const meta = {
   title: "Workout Session/Pages/Session",
@@ -17,7 +17,7 @@ const meta = {
   args: {
     loaderData: run,
     persistence: {
-      prepare: (run) => Promise.resolve(run),
+      prepare: (run) => Promise.resolve({ ...run, startedAt: new Date() }),
       commit: () => Promise.resolve("set-1"),
       complete: () => Promise.resolve({ workoutLogId: "workout-1" }),
       updateRest: () => Promise.resolve(),
@@ -29,11 +29,16 @@ type Story = StoryObj<typeof meta>
 export const Executing: Story = {}
 export const Resting: Story = {
   args: {
-    loaderData: {
-      ...run,
-      persistedSets: [persistedSet],
-      restDeadline: Date.now() + 120000,
-      restSeconds: 120,
+    persistence: {
+      ...meta.args.persistence,
+      prepare: (run) =>
+        Promise.resolve({
+          ...run,
+          startedAt: new Date(),
+          persistedSets: [persistedSet],
+          restDeadline: Date.now() + 120_000,
+          restSeconds: 120,
+        }),
     },
   },
 }
