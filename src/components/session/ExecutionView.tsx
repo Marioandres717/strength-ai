@@ -1,10 +1,11 @@
+import { ArrowRight, CircleCheck, Clock, Zap } from "lucide-react"
 import { prescriptionId } from "../../types/session"
 import type { LoggedSet, SessionExercise } from "../../stores/sessionStore"
 import { ExerciseRow } from "./ExerciseRow"
 import { RestTimer } from "./RestTimer"
-import { StatChip } from "./StatChip"
-import { displayWeight } from "../../lib/weightUnits"
+import { formatWeight } from "../../lib/weightUnits"
 import type { WeightUnit } from "../../lib/weightUnits"
+import "./workoutExecution.css"
 
 interface ExecutionViewProps {
   units: WeightUnit
@@ -14,6 +15,7 @@ interface ExecutionViewProps {
   restSecondsRemaining: number
   restSecondsTotal: number
   loggedSets: LoggedSet[]
+  errorMessage?: string | null
   onLogSet: () => void
   onAdjustTimer: (delta: number) => void
   onSkipRest: () => void
@@ -27,135 +29,188 @@ export function ExecutionView({
   restSecondsRemaining,
   restSecondsTotal,
   loggedSets,
+  errorMessage,
   onLogSet,
   onAdjustTimer,
   onSkipRest,
 }: ExecutionViewProps) {
   const currentExercise = exercises[currentExerciseIndex]
+  const { prescription } = currentExercise
   const completedExercises = exercises.slice(0, currentExerciseIndex)
   const upcomingExercises = exercises.slice(currentExerciseIndex + 1)
+  const nextExercise =
+    currentSetNumber === prescription.sets
+      ? upcomingExercises[0]
+      : currentExercise
+  const nextSetNumber =
+    nextExercise === currentExercise ? currentSetNumber + 1 : 1
+  const currentPrescriptionId = prescriptionId(prescription.ref)
+  const currentSet = loggedSets.find(
+    (set) =>
+      set.setNumber === currentSetNumber &&
+      prescriptionId(set.prescriptionRef) === currentPrescriptionId
+  )
   const hasPendingSets = loggedSets.some((set) => set.syncStatus === "pending")
   const hasFailedSets = loggedSets.some((set) => set.syncStatus === "failed")
 
   return (
-    <div className="pb-safe-bottom flex flex-1 flex-col overflow-y-auto">
-      {completedExercises.length > 0 && (
-        <div className="border-border border-b px-5">
-          {completedExercises.map((exercise, index) => (
-            <ExerciseRow
-              key={prescriptionId(exercise.prescription.ref)}
-              sessionExercise={exercise}
-              status="completed"
-              index={index}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="border-accent bg-surface mx-4 mt-4 rounded-2xl border p-5">
-        <p className="text-muted mb-1 text-xs font-semibold">
-          Set {currentSetNumber} of {currentExercise.prescription.sets}
-        </p>
-        <h2 className="mb-4 text-2xl leading-tight font-bold text-white">
-          {currentExercise.exercise.name}
-        </h2>
-
-        {currentExercise.prescription.coachNote && (
-          <div className="bg-accent/10 border-accent/20 mb-4 rounded-xl border px-4 py-2.5">
-            <div className="flex items-start gap-2">
-              <svg
-                className="text-accent mt-0.5 h-4 w-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+    <main className="workout-execution flex flex-1 flex-col pt-4">
+      <div className="workout-grid workout-rest-grid">
+        <section aria-label="Current exercise" className="grid gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <p className="workout-label">
+              Exercise {currentExerciseIndex + 1} of {exercises.length}
+              <span className="ml-2 text-(--workout-mint)">
+                {currentExercise.exercise.movement}
+              </span>
+            </p>
+            <p className="flex items-center gap-1 rounded-full bg-(--workout-stepper) px-2 py-1 font-mono text-xs">
+              <Clock
+                className="size-3 text-(--workout-mint)"
                 aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 10V3L4 14h7v7l9-11h-7z"
-                />
-              </svg>
-              <p className="text-sm text-white">
-                {currentExercise.prescription.coachNote}
+              />
+              Set {currentSetNumber} of {prescription.sets}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 className="min-w-0 text-[1.625rem] font-extrabold tracking-tight wrap-break-word">
+              {currentExercise.exercise.name}
+            </h2>
+            <p className="workout-label text-(--workout-mint)">Resting Phase</p>
+          </div>
+          {prescription.coachNote && (
+            <div className="workout-cue workout-rest-cue mt-1">
+              <Zap
+                className="size-4 shrink-0 text-(--workout-mint)"
+                aria-hidden="true"
+              />
+              <p className="min-w-0 text-xs leading-snug font-medium text-zinc-200">
+                <span className="workout-label block text-(--workout-mint)">
+                  Form Focus
+                </span>
+                {prescription.coachNote}
               </p>
             </div>
-          </div>
-        )}
-
-        <div className="mb-5 flex gap-3">
-          <StatChip
-            label="Target Load"
-            value={displayWeight(currentExercise.prescription.loadKg, units)}
-            unit={units}
-          />
-          <StatChip
-            label="Target Reps"
-            value={currentExercise.prescription.repRange}
-          />
-          <StatChip
-            label="Target RIR"
-            value={currentExercise.prescription.rirTarget}
-          />
-        </div>
-
-        <RestTimer
-          secondsRemaining={restSecondsRemaining}
-          secondsTotal={restSecondsTotal}
-          onAdjust={onAdjustTimer}
-          onSkip={onSkipRest}
-        />
-      </div>
-
-      {(hasPendingSets || hasFailedSets) && (
-        <div className="mx-4 mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5">
-          <p className="text-xs text-amber-400">
-            {hasFailedSets
-              ? "Some sets need to sync before workout completion."
-              : "Some sets are still syncing..."}
-          </p>
-        </div>
-      )}
-
-      <div className="px-4 pt-4">
-        <button
-          type="button"
-          onClick={onLogSet}
-          className="bg-accent h-14 w-full rounded-2xl text-sm font-bold text-black transition-opacity active:opacity-80"
+          )}
+        </section>
+        <section
+          className="workout-form workout-card flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:gap-4 sm:p-4"
+          aria-label="Rest timer"
         >
-          Log Set {currentSetNumber}
-        </button>
-      </div>
-
-      {upcomingExercises.length > 0 && (
-        <div className="mt-6 px-5">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-muted text-xs font-semibold tracking-widest uppercase">
-              Upcoming
+          {nextExercise && (
+            <dl
+              aria-label="Next set targets"
+              className="grid grid-cols-3 gap-2"
+            >
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target Load</dt>
+                <dd className="text-lg font-bold tabular-nums">
+                  {formatWeight(nextExercise.prescription.loadKg, units)}
+                </dd>
+              </div>
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target Reps</dt>
+                <dd className="text-lg font-bold tabular-nums">
+                  {nextExercise.prescription.repRange}
+                </dd>
+              </div>
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target RIR</dt>
+                <dd className="text-lg font-bold text-(--workout-mint) tabular-nums">
+                  {nextExercise.prescription.rirTarget}
+                </dd>
+              </div>
+            </dl>
+          )}
+          <RestTimer
+            secondsRemaining={restSecondsRemaining}
+            secondsTotal={restSecondsTotal}
+            onAdjust={onAdjustTimer}
+            onSkip={onSkipRest}
+          />
+          {(hasPendingSets || hasFailedSets) && (
+            <p
+              role="status"
+              className="rounded-xl bg-amber-300/10 p-3 text-xs text-amber-300"
+            >
+              {hasFailedSets
+                ? "Some sets need to sync before workout completion."
+                : "Some sets are still syncing…"}
             </p>
-            <p className="text-muted text-xs">
-              {upcomingExercises.length} Remaining
+          )}
+          {errorMessage && (
+            <p role="alert" className="text-sm text-red-200">
+              {errorMessage}
             </p>
-          </div>
-          <div className="border-border divide-border divide-y rounded-2xl border">
-            {upcomingExercises.map((exercise, index) => (
-              <div
-                key={prescriptionId(exercise.prescription.ref)}
-                className="px-4"
-              >
+          )}
+        </section>
+        <div className="workout-context flex min-w-0 flex-col gap-2 sm:gap-3">
+          {currentSet && (
+            <section className="workout-card flex items-start gap-2 px-3 py-2">
+              <CircleCheck
+                className="mt-0.5 size-5 shrink-0 text-(--workout-mint)"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <h3 className="workout-label">Set {currentSetNumber} Logged</h3>
+                <p className="text-sm font-bold tabular-nums">
+                  {currentSet.reps} reps @{" "}
+                  {formatWeight(currentSet.weightKg, units)} ·{" "}
+                  {currentSet.rirActual} RIR
+                </p>
+              </div>
+              <dl className="shrink-0 text-right">
+                <dt className="workout-label">Load Volume</dt>
+                <dd className="font-mono text-sm font-bold text-(--workout-mint)">
+                  {formatWeight(currentSet.weightKg * currentSet.reps, units)}
+                </dd>
+              </dl>
+            </section>
+          )}
+          {nextExercise && (
+            <section className="workout-card border-l-2 border-l-(--workout-mint) px-3 py-2.5">
+              <h3 className="workout-label">Upcoming Set {nextSetNumber}</h3>
+              <p className="text-xs text-zinc-300">
+                <strong>{nextExercise.exercise.name}</strong> ·{" "}
+                {formatWeight(nextExercise.prescription.loadKg, units)} ·{" "}
+                {nextExercise.prescription.repRange} reps
+              </p>
+            </section>
+          )}
+          {upcomingExercises.length > 0 && (
+            <section className="workout-card px-4 py-3">
+              <h3 className="workout-label">Upcoming</h3>
+              {upcomingExercises.map((exercise, index) => (
                 <ExerciseRow
+                  key={prescriptionId(exercise.prescription.ref)}
                   sessionExercise={exercise}
                   status="upcoming"
                   index={currentExerciseIndex + 1 + index}
                 />
-              </div>
-            ))}
-          </div>
+              ))}
+            </section>
+          )}
+          {completedExercises.length > 0 && (
+            <section className="workout-card px-4 py-3">
+              <h3 className="workout-label">Completed</h3>
+              {completedExercises.map((exercise, index) => (
+                <ExerciseRow
+                  key={prescriptionId(exercise.prescription.ref)}
+                  sessionExercise={exercise}
+                  status="completed"
+                  index={index}
+                />
+              ))}
+            </section>
+          )}
         </div>
-      )}
-
-      <div className="h-6" />
-    </div>
+      </div>
+      <footer className="workout-footer">
+        <button type="button" onClick={onLogSet} className="workout-primary">
+          Log Set {nextSetNumber}
+          <ArrowRight className="size-5" aria-hidden="true" />
+        </button>
+      </footer>
+    </main>
   )
 }

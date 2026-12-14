@@ -201,11 +201,14 @@ export function SessionPage({
 
   if (exercises.length === 0) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center">
-        <p className="text-muted text-sm">
+      <main className="workout-execution workout-shell grid place-items-center px-4 text-center">
+        <p
+          role={completionError ? "alert" : "status"}
+          className="workout-card p-4 text-sm text-zinc-300"
+        >
           {completionError ?? "Loading session..."}
         </p>
-      </div>
+      </main>
     )
   }
 
@@ -213,126 +216,136 @@ export function SessionPage({
 
   if (phase === "session_complete") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-8 text-center">
-        <div className="bg-accent/20 flex h-16 w-16 items-center justify-center rounded-full">
-          <svg
-            className="text-accent h-8 w-8"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
+      <main className="workout-execution workout-shell grid place-items-center px-4 py-8 text-center">
+        <div className="workout-card flex w-full max-w-md flex-col items-center gap-4 p-6">
+          <div className="flex size-16 items-center justify-center rounded-full bg-(--workout-mint)/15">
+            <svg
+              className="size-8 text-(--workout-mint)"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M5 13l4 4L19 7"
+              />
+            </svg>
+          </div>
+          <h1 className="text-2xl font-bold text-white">Session Complete!</h1>
+          <p
+            role={completionError || hasFailedSets ? "alert" : "status"}
+            className="text-sm text-zinc-300"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M5 13l4 4L19 7"
-            />
-          </svg>
+            {sessionCompleteStatusText}
+          </p>
+          {!allSetsSaved && hasFailedSets && (
+            <button
+              type="button"
+              onClick={() => {
+                void retryUnsyncedSets({ onPersist: persistSet })
+              }}
+              disabled={isSubmitting}
+              className="workout-primary"
+            >
+              {isSubmitting ? "Retrying set sync..." : "Retry set sync"}
+            </button>
+          )}
+          {completionError && (
+            <button
+              type="button"
+              onClick={() => void retryCompletion()}
+              className="workout-primary"
+            >
+              Retry completion
+            </button>
+          )}
         </div>
-        <h1 className="text-2xl font-bold text-white">Session Complete!</h1>
-        <p className="text-muted text-sm">{sessionCompleteStatusText}</p>
-        {!allSetsSaved && hasFailedSets && (
-          <button
-            type="button"
-            onClick={() => {
-              void retryUnsyncedSets({ onPersist: persistSet })
-            }}
-            disabled={isSubmitting}
-            className="bg-accent h-12 rounded-2xl px-6 text-sm font-bold text-black transition-opacity active:opacity-80 disabled:opacity-60"
-          >
-            {isSubmitting ? "Retrying set sync..." : "Retry set sync"}
-          </button>
-        )}
-        {completionError && (
-          <button
-            type="button"
-            onClick={() => void retryCompletion()}
-            className="bg-accent h-12 rounded-2xl px-6 text-sm font-bold text-black transition-opacity active:opacity-80"
-          >
-            Retry completion
-          </button>
-        )}
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="bg-canvas flex min-h-screen flex-col">
-      <SessionHeader
-        title={programName ?? title}
-        currentExerciseIndex={currentExerciseIndex}
-        totalExercises={exercises.length}
-        elapsedSeconds={elapsedSeconds}
-        totalVolumeKg={Math.round(displayWeight(totalVolumeKg, units))}
-        units={units}
-      />
-
-      {phase === "active_set" ? (
-        <SetDetailView
-          exercise={currentExercise}
-          setNumber={currentSetNumber}
-          totalSets={currentExercise.prescription.sets}
-          exerciseIndex={currentExerciseIndex}
-          totalExercises={exercises.length}
-          inputWeight={displayWeight(inputWeight, units)}
-          units={units}
-          inputReps={inputReps}
-          inputRir={inputRir}
-          isSubmitting={isSubmitting}
-          errorMessage={setSyncError ?? timerError}
-          onBack={() => {
-            void navigate({
-              to:
-                "source" in loaderData &&
-                loaderData.source.kind === "on_demand_workout"
-                  ? "/on-demand-workouts"
-                  : "/",
-            })
-          }}
-          onWeightChange={(weight) => setInputWeight(toKg(weight, units))}
-          onRepsChange={setInputReps}
-          onRirChange={setInputRir}
-          onComplete={handleCommitSet}
-        />
-      ) : (
-        <ExecutionView
-          units={units}
-          exercises={exercises}
+    <div className="workout-execution workout-shell flex flex-col">
+      <div className="workout-frame mx-auto flex flex-1 flex-col">
+        <SessionHeader
+          title={programName ?? title}
           currentExerciseIndex={currentExerciseIndex}
-          currentSetNumber={currentSetNumber}
-          restSecondsRemaining={restSecondsRemaining}
-          restSecondsTotal={restSecondsTotal}
-          loggedSets={loggedSets}
-          onLogSet={() => {
-            skipRest()
-            void persistence
-              .updateRest?.(workoutLogId, null, 0)
-              .catch(() => undefined)
-          }}
-          onAdjustTimer={(delta) => {
-            adjustTimer(delta)
-            const state = useSessionStore.getState()
-            void persistence
-              .updateRest?.(
-                workoutLogId,
-                state.restDeadline,
-                state.restSecondsTotal
-              )
-              .catch(() =>
-                setTimerError("Could not save the timer adjustment.")
-              )
-          }}
-          onSkipRest={() => {
-            skipRest()
-            void persistence
-              .updateRest?.(workoutLogId, null, 0)
-              .catch(() =>
-                setTimerError("Could not save the timer adjustment.")
-              )
-          }}
+          totalExercises={exercises.length}
+          elapsedSeconds={elapsedSeconds}
+          totalVolumeKg={Math.round(displayWeight(totalVolumeKg, units))}
+          units={units}
         />
-      )}
+
+        {phase === "active_set" ? (
+          <SetDetailView
+            exercise={currentExercise}
+            setNumber={currentSetNumber}
+            totalSets={currentExercise.prescription.sets}
+            exerciseIndex={currentExerciseIndex}
+            totalExercises={exercises.length}
+            inputWeight={displayWeight(inputWeight, units)}
+            units={units}
+            inputReps={inputReps}
+            inputRir={inputRir}
+            isSubmitting={isSubmitting}
+            errorMessage={setSyncError ?? timerError}
+            onBack={() => {
+              void navigate({
+                to:
+                  "source" in loaderData &&
+                  loaderData.source.kind === "on_demand_workout"
+                    ? "/on-demand-workouts"
+                    : "/",
+              })
+            }}
+            onWeightChange={(weight) => setInputWeight(toKg(weight, units))}
+            onRepsChange={setInputReps}
+            onRirChange={setInputRir}
+            onComplete={handleCommitSet}
+          />
+        ) : (
+          <ExecutionView
+            units={units}
+            exercises={exercises}
+            currentExerciseIndex={currentExerciseIndex}
+            currentSetNumber={currentSetNumber}
+            restSecondsRemaining={restSecondsRemaining}
+            restSecondsTotal={restSecondsTotal}
+            loggedSets={loggedSets}
+            errorMessage={timerError}
+            onLogSet={() => {
+              skipRest()
+              void persistence
+                .updateRest?.(workoutLogId, null, 0)
+                .catch(() => undefined)
+            }}
+            onAdjustTimer={(delta) => {
+              adjustTimer(delta)
+              const state = useSessionStore.getState()
+              void persistence
+                .updateRest?.(
+                  workoutLogId,
+                  state.restDeadline,
+                  state.restSecondsTotal
+                )
+                .catch(() =>
+                  setTimerError("Could not save the timer adjustment.")
+                )
+            }}
+            onSkipRest={() => {
+              skipRest()
+              void persistence
+                .updateRest?.(workoutLogId, null, 0)
+                .catch(() =>
+                  setTimerError("Could not save the timer adjustment.")
+                )
+            }}
+          />
+        )}
+      </div>
     </div>
   )
 }

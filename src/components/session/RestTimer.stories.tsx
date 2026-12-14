@@ -16,3 +16,4 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const NearlyFinished: Story = { args: { secondsRemaining: 10 } }
+export const ExtendedRest: Story = { args: { secondsRemaining: 150 } }

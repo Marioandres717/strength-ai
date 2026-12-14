@@ -27,4 +27,32 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
+export const NarrowPhone: Story = {
+  decorators: [
+    (Story) => (
+      <div className="w-[288px] max-w-full">
+        <Story />
+      </div>
+    ),
+  ],
+}
 export const Pounds: Story = { args: { units: "lbs", inputWeight: 175 } }
+export const WriteError: Story = {
+  args: { errorMessage: "Failed to save set. Try again." },
+}
+export const SavingFinalSet: Story = {
+  args: { setNumber: 3, isSubmitting: true },
+}
+export const FirstWorkout: Story = {
+  args: {
+    exercise: {
+      ...sessionExercise,
+      priorPerformance: null,
+      prescription: {
+        ...sessionExercise.prescription,
+        coachNote: null,
+        loadBasis: "conservative_estimate",
+      },
+    },
+  },
+}

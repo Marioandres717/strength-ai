@@ -158,18 +158,14 @@ test.describe("mobile workout", () => {
     await page.getByRole("button", { name: "Increase Reps" }).click()
     await completeSet.click()
 
-    const timer = page
-      .getByText("Resting")
-      .locator("..")
-      .locator("span")
-      .first()
+    const timer = page.getByRole("timer", { name: "Rest time remaining" })
     await expect(timer).toHaveText(/01:(?:2\d|30)/)
     const secondsBefore = parseTimer(await timer.innerText())
     await page.getByRole("button", { name: "+30s" }).click()
     const secondsAfter = parseTimer(await timer.innerText())
     expect(secondsAfter - secondsBefore).toBeGreaterThanOrEqual(29)
 
-    const logSet = page.getByRole("button", { name: "Log Set 1" })
+    const logSet = page.getByRole("button", { name: "Log Set 2" })
     expect((await logSet.boundingBox())?.height).toBeGreaterThanOrEqual(48)
     await page.getByRole("button", { name: "Skip" }).click()
 

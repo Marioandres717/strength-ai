@@ -1,14 +1,12 @@
+import { FastForward } from "lucide-react"
+import { formatWorkoutTime } from "./SessionHeader"
+import "./workoutExecution.css"
+
 interface RestTimerProps {
   secondsRemaining: number
   secondsTotal: number
   onAdjust: (delta: number) => void
   onSkip: () => void
-}
-
-function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
 }
 
 export function RestTimer({
@@ -17,77 +15,84 @@ export function RestTimer({
   onAdjust,
   onSkip,
 }: RestTimerProps) {
-  const radius = 52
-  const circumference = 2 * Math.PI * radius
-  const progress = secondsTotal > 0 ? secondsRemaining / secondsTotal : 0
-  const dashOffset = circumference * (1 - progress)
+  const progress =
+    secondsTotal > 0 ? Math.min(1, secondsRemaining / secondsTotal) : 0
 
   return (
-    <div className="flex flex-col items-center gap-5">
-      {/* Circular timer */}
-      <div className="relative flex items-center justify-center">
+    <div className="workout-execution flex flex-col items-center gap-2">
+      <div className="relative grid size-40 place-items-center sm:size-48">
         <svg
-          width="136"
-          height="136"
-          viewBox="0 0 136 136"
-          className="-rotate-90"
+          viewBox="0 0 176 176"
+          className="absolute inset-0 size-full -rotate-90"
           aria-hidden="true"
         >
-          {/* Track */}
           <circle
-            cx="68"
-            cy="68"
-            r={radius}
+            cx="88"
+            cy="88"
+            r="78"
             fill="none"
-            stroke="var(--color-border, #2a2a2a)"
-            strokeWidth="4"
+            stroke="var(--workout-line)"
+            strokeWidth="7"
           />
-          {/* Progress arc */}
           <circle
-            cx="68"
-            cy="68"
-            r={radius}
+            cx="88"
+            cy="88"
+            r="78"
             fill="none"
-            stroke="var(--color-accent, #4fb8b2)"
-            strokeWidth="4"
+            stroke="var(--workout-mint)"
+            strokeWidth="7"
             strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            style={{ transition: "stroke-dashoffset 1s linear" }}
+            pathLength="1"
+            strokeDasharray="1"
+            strokeDashoffset={1 - progress}
+            className="drop-shadow-[0_0_6px_#00e5be66] motion-safe:transition-[stroke-dashoffset] motion-safe:duration-1000 motion-safe:ease-linear"
           />
         </svg>
-
-        {/* Time display */}
-        <div className="absolute flex flex-col items-center">
-          <span className="text-3xl font-bold text-white tabular-nums">
-            {formatTime(secondsRemaining)}
-          </span>
-          <span className="text-muted text-xs">Resting</span>
+        <div className="text-center">
+          <p className="workout-label flex items-center justify-center gap-1.5 text-(--workout-mint)">
+            <span
+              className="size-1.5 rounded-full bg-current"
+              aria-hidden="true"
+            />
+            Resting
+          </p>
+          <p
+            role="timer"
+            aria-label="Rest time remaining"
+            className="font-mono text-4xl leading-tight font-bold tracking-tight tabular-nums"
+          >
+            {formatWorkoutTime(secondsRemaining).padStart(5, "0")}
+          </p>
+          <p className="text-xs text-zinc-400">
+            of {formatWorkoutTime(secondsTotal).padStart(5, "0")} target
+          </p>
         </div>
       </div>
-
-      {/* Controls */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap justify-center gap-2">
         <button
           type="button"
           onClick={() => onAdjust(-30)}
-          className="text-muted rounded-xl px-3 py-2 text-sm transition-colors hover:text-white"
+          className="workout-control min-h-12 min-w-14 px-3 text-sm"
         >
           -30s
         </button>
         <button
           type="button"
-          onClick={() => onAdjust(30)}
-          className="text-muted rounded-xl px-3 py-2 text-sm transition-colors hover:text-white"
+          onClick={onSkip}
+          className="workout-control min-h-12 min-w-20 gap-1.5 px-3 text-sm font-bold"
         >
-          +30s
+          <FastForward
+            className="size-4 text-(--workout-mint)"
+            aria-hidden="true"
+          />
+          Skip
         </button>
         <button
           type="button"
-          onClick={onSkip}
-          className="text-muted rounded-xl px-3 py-2 text-sm transition-colors hover:text-white"
+          onClick={() => onAdjust(30)}
+          className="workout-control min-h-12 min-w-14 px-3 text-sm"
         >
-          Skip
+          +30s
         </button>
       </div>
     </div>

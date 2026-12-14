@@ -1,7 +1,10 @@
-import type { SessionExercise } from "../../stores/sessionStore"
+import { ArrowRight, ChevronLeft, Clock, History, Zap } from "lucide-react"
+import type { SessionExercise } from "../../types/session"
 import { SpinnerInput } from "./SpinnerInput"
+import { formatWorkoutTime } from "./SessionHeader"
 import { displayWeight } from "../../lib/weightUnits"
 import type { WeightUnit } from "../../lib/weightUnits"
+import "./workoutExecution.css"
 
 interface SetDetailViewProps {
   exercise: SessionExercise
@@ -43,128 +46,117 @@ export function SetDetailView({
   const { prescription: planned, priorPerformance } = exercise
   const isLastSet =
     setNumber >= totalSets && exerciseIndex === totalExercises - 1
-  const restMins = Math.floor(planned.restSeconds / 60)
-  const restSecs = planned.restSeconds % 60
-  const restLabel =
-    restSecs === 0
-      ? `${restMins}:00 Rest`
-      : `${restMins}:${String(restSecs).padStart(2, "0")} Rest`
 
   return (
-    <div className="pb-safe-bottom flex flex-1 flex-col overflow-y-auto">
-      {/* Header */}
-      <div className="border-border flex items-center gap-3 border-b px-5 py-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Go back"
-          className="text-muted -ml-1 rounded-lg p-1"
-        >
-          <svg
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              d="M15 19l-7-7 7-7"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <div className="flex-1">
-          <h2 className="text-base font-bold text-white">
-            {exercise.exercise.name}
-          </h2>
-          <p className="text-muted text-xs">
-            Exercise {exerciseIndex + 1} of {totalExercises}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex-1 px-5 pt-5">
-        {planned.loadBasis === "conservative_estimate" && (
-          <p className="text-muted mb-4 text-sm">
-            Conservative starting estimate. Adjust the load to meet your target
-            RIR.
-          </p>
-        )}
-        {/* Prior performance */}
-        {priorPerformance && (
-          <div className="bg-surface/60 mb-4 rounded-xl px-4 py-3">
-            <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
-              Last Session Performance
-            </p>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-white tabular-nums">
-                {displayWeight(priorPerformance.weightKg, units)}
-              </span>
-              <span className="text-muted text-sm">{units}</span>
-              <span className="text-muted mx-1 text-sm">×</span>
-              <span className="text-2xl font-bold text-white tabular-nums">
-                {priorPerformance.reps}
-              </span>
-              <span className="text-muted text-sm">reps</span>
-              {priorPerformance.rirActual !== null && (
-                <>
-                  <span className="text-muted mx-1 text-sm">@</span>
-                  <span className="text-2xl font-bold text-white tabular-nums">
-                    {priorPerformance.rirActual}
-                  </span>
-                  <span className="text-muted text-sm">RIR</span>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Coach note / adaptive adjustment */}
-        {planned.coachNote && (
-          <div className="bg-accent/10 border-accent/20 mb-5 rounded-xl border px-4 py-3">
-            <div className="flex items-start gap-2">
-              <svg
-                className="text-accent mt-0.5 h-4 w-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 10V3L4 14h7v7l9-11h-7z"
-                />
-              </svg>
-              <div>
-                <p className="text-accent mb-0.5 text-xs font-semibold">
-                  Adaptive Adjustment
+    <main className="workout-execution flex flex-1 flex-col pt-3">
+      <form
+        className="flex flex-1 flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onComplete()
+        }}
+      >
+        <div className="workout-grid">
+          <section aria-label="Current exercise" className="min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onBack}
+                  aria-label="Go back"
+                  className="workout-control size-12"
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </button>
+                <p className="workout-label">
+                  Exercise {exerciseIndex + 1} of {totalExercises}
                 </p>
-                <p className="text-sm text-white">{planned.coachNote}</p>
               </div>
+              <span className="workout-label rounded-full border border-(--workout-line) bg-(--workout-stepper) px-2 py-0.5">
+                {exercise.exercise.movement}
+              </span>
             </div>
+            <h2 className="mt-1 text-[1.625rem] leading-tight font-extrabold tracking-tight wrap-break-word">
+              {exercise.exercise.name}
+            </h2>
+          </section>
+
+          <div className="workout-context flex min-w-0 flex-col gap-4">
+            {priorPerformance && (
+              <section className="workout-card p-3.5">
+                <h3 className="workout-label mb-1.5 flex items-center gap-1.5">
+                  <History className="size-3.5 shrink-0" aria-hidden="true" />
+                  Last Session Performance
+                </h3>
+                <p className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-tight tabular-nums">
+                  <span>{displayWeight(priorPerformance.weightKg, units)}</span>
+                  <span className="text-xs font-semibold text-zinc-400">
+                    {units}
+                  </span>
+                  <span className="text-sm font-normal text-zinc-400">×</span>
+                  <span>{priorPerformance.reps}</span>
+                  <span className="text-xs font-semibold text-zinc-400">
+                    reps
+                  </span>
+                  {priorPerformance.rirActual !== null && (
+                    <>
+                      <span className="text-sm font-normal text-zinc-400">
+                        @
+                      </span>
+                      <span>{priorPerformance.rirActual}</span>
+                      <span className="text-xs font-semibold text-zinc-400">
+                        RIR
+                      </span>
+                    </>
+                  )}
+                </p>
+              </section>
+            )}
+
+            {planned.coachNote && (
+              <section className="workout-cue">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-(--workout-mint)/30 bg-(--workout-mint)/10">
+                  <Zap
+                    className="size-3.5 text-(--workout-mint)"
+                    aria-hidden="true"
+                  />
+                </span>
+                <div>
+                  <h3 className="workout-label text-(--workout-mint)">
+                    Adaptive Adjustment
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed font-medium text-zinc-200">
+                    {planned.coachNote}
+                  </p>
+                </div>
+              </section>
+            )}
+            {planned.loadBasis === "conservative_estimate" && (
+              <p className="workout-card p-3.5 text-xs text-zinc-300">
+                Conservative starting estimate. Adjust the load to meet your
+                target RIR.
+              </p>
+            )}
           </div>
-        )}
 
-        {/* Set badge */}
-        <div className="mb-5 flex items-center justify-between">
-          <p className="text-2xl font-bold text-white">
-            Set {setNumber}
-            <span className="text-muted ml-2 text-lg font-normal">
-              of {totalSets}
-            </span>
-          </p>
-          <span className="border-border rounded-full border px-3 py-1 text-xs font-semibold text-white">
-            Working Set
-          </span>
-        </div>
-
-        {/* Spinner inputs */}
-        <div className="divide-border divide-y rounded-2xl">
-          <div className="py-3">
+          <section
+            className="workout-form workout-card flex min-w-0 flex-col gap-3 p-3 min-[360px]:gap-3.5 min-[360px]:p-4"
+            aria-labelledby="active-set-title"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-(--workout-line) pb-2.5">
+              <h3
+                id="active-set-title"
+                className="text-lg font-extrabold tracking-tight"
+              >
+                Set {setNumber}{" "}
+                <span className="text-xs font-semibold text-zinc-400">
+                  of {totalSets}
+                </span>
+              </h3>
+              <span className="workout-label rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 text-amber-300">
+                Working Set
+              </span>
+            </div>
             <SpinnerInput
               label="Weight"
               value={inputWeight}
@@ -172,11 +164,9 @@ export function SetDetailView({
               min={0}
               max={units === "lbs" ? 1100 : 500}
               unit={units}
-              hint={`${displayWeight(planned.loadKg, units)} ${units}`}
+              hint={`${displayWeight(planned.loadKg, units)} ${units} target`}
               onChange={onWeightChange}
             />
-          </div>
-          <div className="py-3">
             <SpinnerInput
               label="Reps"
               value={inputReps}
@@ -184,11 +174,9 @@ export function SetDetailView({
               min={1}
               max={100}
               unit="reps"
-              hint={planned.repRange}
+              hint={`${planned.repRange} range`}
               onChange={onRepsChange}
             />
-          </div>
-          <div className="py-3">
             <SpinnerInput
               label="RIR"
               value={inputRir}
@@ -199,44 +187,45 @@ export function SetDetailView({
               hint={`${planned.rirTarget} target`}
               onChange={onRirChange}
             />
-          </div>
+            {!isLastSet && (
+              <p className="flex items-center justify-center gap-2 pt-1 text-xs text-zinc-400">
+                <Clock className="size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Next up:{" "}
+                  <b className="font-mono text-zinc-200">
+                    {formatWorkoutTime(planned.restSeconds)}
+                  </b>{" "}
+                  Rest timer
+                </span>
+              </p>
+            )}
+            {errorMessage && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200"
+              >
+                {errorMessage}
+              </p>
+            )}
+          </section>
         </div>
-
-        {errorMessage && (
-          <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
-            <p className="text-sm text-red-300">{errorMessage}</p>
-          </div>
-        )}
-
-        {/* Rest preview */}
-        {!isLastSet && (
-          <div className="mt-4 flex items-center gap-2">
-            <svg
-              className="text-muted h-4 w-4 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" strokeWidth="2" />
-              <path d="M12 6v6l4 2" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <p className="text-muted text-sm">Next up: {restLabel}</p>
-          </div>
-        )}
-      </div>
-
-      {/* CTA */}
-      <div className="px-5 py-5">
-        <button
-          type="button"
-          onClick={onComplete}
-          disabled={isSubmitting}
-          className="bg-accent h-14 w-full rounded-2xl text-sm font-bold text-black transition-opacity active:opacity-80 disabled:opacity-60"
-        >
-          {isLastSet ? "Complete Workout" : "Complete Set & Rest"}
-        </button>
-      </div>
-    </div>
+        <footer className="workout-footer workout-footer-in-flow">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="workout-primary"
+          >
+            {isSubmitting
+              ? "Saving set…"
+              : isLastSet
+                ? "Complete Workout"
+                : "Complete Set & Rest"}
+            {!isSubmitting && (
+              <ArrowRight className="size-5" aria-hidden="true" />
+            )}
+          </button>
+        </footer>
+      </form>
+    </main>
   )
 }
