@@ -33,6 +33,10 @@
   gap: 1rem;
 }
 
+.workout-rest-grid {
+  gap: 0.75rem;
+}
+
 .workout-label {
   font-size: 0.625rem;
   font-weight: 800;
@@ -50,6 +54,10 @@
   border: 1px solid var(--workout-line);
   background: var(--workout-card);
   border-radius: 1rem;
+}
+
+.workout-rest-cue {
+  padding: 0.5rem 0.75rem;
 }
 
 .workout-card {
@@ -127,7 +135,7 @@
 
 .workout-number {
   appearance: textfield;
-  scroll-margin-block: 1rem 6rem;
+  scroll-margin-block: 1rem;
 }
 
 .workout-number::-webkit-inner-spin-button,
@@ -146,6 +154,11 @@
   margin-top: auto;
   padding-block: 0.75rem max(0.5rem, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, var(--workout-base) 25%);
+}
+
+.workout-footer-in-flow {
+  position: static;
+  z-index: auto;
 }
 
 @media (min-width: 768px) {
