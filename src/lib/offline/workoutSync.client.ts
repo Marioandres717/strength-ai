@@ -48,6 +48,104 @@ async function lease(): Promise<boolean> {
   })
 }
 
+async function flushOutbox(useLease: boolean) {
+  if (useLease && !(await lease())) return
+  const entries = (await repositoryAll<OutboxEntry>("outbox")).sort(
+    (a, b) =>
+      group(a).localeCompare(group(b)) ||
+      priority[a.command.kind] - priority[b.command.kind] ||
+      a.createdAt - b.createdAt ||
+      a.key.localeCompare(b.key)
+  )
+  const stopped = new Set<string>()
+  for (const entry of entries.slice(0, 100)) {
+    const run = group(entry)
+    if (stopped.has(run)) continue
+    if (entry.conflict || entry.retryAt > Date.now()) {
+      stopped.add(run)
+      continue
+    }
+    if (useLease && !(await lease())) break
+    try {
+      const c = entry.command
+      let setLogId: string | undefined
+      if (c.kind === "start") await startWorkoutFn({ data: c.data })
+      if (c.kind === "set")
+        setLogId = (await logSetFn({ data: c.data })).setLogId
+      if (c.kind === "complete") await completeSessionFn({ data: c.data })
+      if (c.kind === "feedback") await saveFeedbackFn({ data: c.data })
+      if (c.kind === "delete") await deleteOnDemandWorkoutFn({ data: c.data })
+      await repositoryTransaction(
+        ["outbox", "runs", "sets", "feedback"],
+        async (tx) => {
+          if (c.kind === "start" || c.kind === "complete") {
+            const row = (await idbRequest(
+              tx.objectStore("runs").get(c.data.workoutLogId)
+            )) as LocalRun | undefined
+            if (row)
+              tx.objectStore("runs").put(
+                {
+                  ...row,
+                  acknowledged: true,
+                  completionAcknowledged:
+                    c.kind === "complete" ? true : row.completionAcknowledged,
+                },
+                c.data.workoutLogId
+              )
+          }
+          if (c.kind === "set") {
+            const row = (await idbRequest(
+              tx.objectStore("sets").get(entry.key)
+            )) as LocalSet | undefined
+            if (row)
+              tx.objectStore("sets").put(
+                { ...row, setLogId: setLogId!, acknowledged: true },
+                entry.key
+              )
+          }
+          if (c.kind === "feedback") {
+            // A more recent feedback edit may have been committed during this RPC.
+            const current = (await idbRequest(
+              tx.objectStore("outbox").get(entry.key)
+            )) as OutboxEntry | undefined
+            if (
+              current &&
+              JSON.stringify(current.command) !== JSON.stringify(c)
+            )
+              return
+            tx.objectStore("feedback").put(
+              { ...c.data, acknowledged: true },
+              c.data.workoutLogId
+            )
+          }
+          tx.objectStore("outbox").delete(entry.key)
+        }
+      )
+      changed()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Sync failed"
+      const conflict =
+        /conflict|does not belong|invalid|exceeds|unavailable|clock|already completed|incomplete|not found|ZodError/i.test(
+          message
+        )
+      const updated = {
+        ...entry,
+        attempts: entry.attempts + 1,
+        retryAt:
+          Date.now() +
+          Math.min(60_000, 1000 * 2 ** Math.min(entry.attempts, 6)) +
+          Math.random() * 1000,
+        conflict: conflict ? message.slice(0, 200) : null,
+      }
+      await repositoryTransaction(["outbox"], (tx) => {
+        tx.objectStore("outbox").put(updated, entry.key)
+      })
+      stopped.add(run)
+      changed()
+    }
+  }
+}
+
 async function syncWorkouts() {
   if (!navigator.onLine) return
   if (running) {
@@ -56,105 +154,21 @@ async function syncWorkouts() {
   }
   running = true
   try {
-    if (!(await lease())) return
-    const entries = (await repositoryAll<OutboxEntry>("outbox")).sort(
-      (a, b) =>
-        group(a).localeCompare(group(b)) ||
-        priority[a.command.kind] - priority[b.command.kind] ||
-        a.createdAt - b.createdAt ||
-        a.key.localeCompare(b.key)
-    )
-    const stopped = new Set<string>()
-    for (const entry of entries.slice(0, 100)) {
-      const run = group(entry)
-      if (stopped.has(run)) continue
-      if (entry.conflict || entry.retryAt > Date.now()) {
-        stopped.add(run)
-        continue
-      }
-      if (!(await lease())) break
-      try {
-        const c = entry.command
-        let setLogId: string | undefined
-        if (c.kind === "start") await startWorkoutFn({ data: c.data })
-        if (c.kind === "set")
-          setLogId = (await logSetFn({ data: c.data })).setLogId
-        if (c.kind === "complete") await completeSessionFn({ data: c.data })
-        if (c.kind === "feedback") await saveFeedbackFn({ data: c.data })
-        if (c.kind === "delete") await deleteOnDemandWorkoutFn({ data: c.data })
-        await repositoryTransaction(
-          ["outbox", "runs", "sets", "feedback"],
-          async (tx) => {
-            if (c.kind === "start" || c.kind === "complete") {
-              const row = (await idbRequest(
-                tx.objectStore("runs").get(c.data.workoutLogId)
-              )) as LocalRun | undefined
-              if (row)
-                tx.objectStore("runs").put(
-                  {
-                    ...row,
-                    acknowledged: true,
-                    completionAcknowledged:
-                      c.kind === "complete" ? true : row.completionAcknowledged,
-                  },
-                  c.data.workoutLogId
-                )
-            }
-            if (c.kind === "set") {
-              const row = (await idbRequest(
-                tx.objectStore("sets").get(entry.key)
-              )) as LocalSet | undefined
-              if (row)
-                tx.objectStore("sets").put(
-                  { ...row, setLogId: setLogId!, acknowledged: true },
-                  entry.key
-                )
-            }
-            if (c.kind === "feedback") {
-              // A more recent feedback edit may have been committed during this RPC.
-              const current = (await idbRequest(
-                tx.objectStore("outbox").get(entry.key)
-              )) as OutboxEntry | undefined
-              if (
-                current &&
-                JSON.stringify(current.command) !== JSON.stringify(c)
-              )
-                return
-              tx.objectStore("feedback").put(
-                { ...c.data, acknowledged: true },
-                c.data.workoutLogId
-              )
-            }
-            tx.objectStore("outbox").delete(entry.key)
-          }
-        )
-        changed()
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Sync failed"
-        const conflict =
-          /conflict|does not belong|invalid|exceeds|unavailable|clock|already completed|incomplete|not found|ZodError/i.test(
-            message
-          )
-        const updated = {
-          ...entry,
-          attempts: entry.attempts + 1,
-          retryAt:
-            Date.now() +
-            Math.min(60_000, 1000 * 2 ** Math.min(entry.attempts, 6)) +
-            Math.random() * 1000,
-          conflict: conflict ? message.slice(0, 200) : null,
+    if ("locks" in navigator) {
+      // The browser releases this lock when a tab closes or reloads mid-request.
+      await navigator.locks.request(
+        "strength-ai-workout-sync",
+        { ifAvailable: true },
+        async (lock) => {
+          if (lock) await flushOutbox(false)
         }
-        await repositoryTransaction(["outbox"], (tx) => {
-          tx.objectStore("outbox").put(updated, entry.key)
-        })
-        stopped.add(run)
-        changed()
-      }
+      )
+    } else {
+      await flushOutbox(true)
     }
   } catch {
     /* Storage unavailability is displayed by the persistence caller/status. */
   } finally {
-    running = false
     await repositoryTransaction(["context"], async (tx) => {
       const store = tx.objectStore("context"),
         current = (await idbRequest(store.get("syncLease"))) as
@@ -162,6 +176,7 @@ async function syncWorkouts() {
           | undefined
       if (current?.workerId === workerId) store.delete("syncLease")
     }).catch(() => undefined)
+    running = false
     if (retryRequested) {
       retryRequested = false
       rerunRequested = false

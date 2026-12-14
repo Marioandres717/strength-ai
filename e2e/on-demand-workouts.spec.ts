@@ -427,10 +427,25 @@ test("a pending local deletion cannot be resurrected by a stale online library p
     .getByRole("button", { name: "Delete workout", exact: true })
     .click()
   await expect(page).toHaveURL(/\/on-demand-workouts\/?$/)
-  await page.route("**/_serverFn/**", (route) =>
-    route.request().method() === "POST" ? route.abort() : route.continue()
+  let releaseBlockedSync: (() => void) | undefined
+  const blockedSync = new Promise<void>((resolve) => {
+    releaseBlockedSync = resolve
+  })
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() === "POST") {
+      await blockedSync
+      await route.abort()
+    } else {
+      await route.continue()
+    }
+  })
+  const syncStarted = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().includes("/_serverFn/")
   )
   await context.setOffline(false)
+  // Reload during an in-flight sync, rather than racing whether it has started.
+  await syncStarted
   await page.reload()
   await expect(
     page.getByRole("heading", { name: "On-demand workouts", exact: true })
@@ -438,8 +453,12 @@ test("a pending local deletion cannot be resurrected by a stale online library p
   await expect(page.getByText("On-demand upper", { exact: true })).toHaveCount(
     0
   )
-  await page.unroute("**/_serverFn/**")
-  await page.getByRole("button", { name: "Retry sync" }).click()
+  // The old document's intercepted request was deliberately cancelled by reload.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  releaseBlockedSync?.()
+  await expect(
+    page.getByText("All workouts synced.", { exact: true })
+  ).toBeVisible()
   const { onDemandWorkout } = await import("../lib/schema")
   await expect
     .poll(
