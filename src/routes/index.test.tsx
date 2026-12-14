@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { render, screen } from "../test/utils"
+import userEvent from "@testing-library/user-event"
 import type * as TanstackRouter from "@tanstack/react-router"
 import type {
   DashboardState,
@@ -20,8 +21,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     useRouter: () => ({ invalidate: vi.fn() }),
-    Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
-      <a href={to}>{children}</a>
+    Link: ({ to, ...props }: React.ComponentProps<"a"> & { to: string }) => (
+      <a href={to} {...props} />
     ),
   }
 })
@@ -125,21 +126,45 @@ function makeSession(
 
 describe("DashboardPage", () => {
   describe("no_program state", () => {
-    it("renders 'No active program' heading and link to /onboarding", () => {
+    it("offers an on-demand workout and a four-week plan", () => {
       const data: DashboardState = { kind: "no_program", profile: BASE_PROFILE }
       render(<DashboardPage data={data} />)
 
-      expect(screen.getByText(/no active program/i)).toBeInTheDocument()
-      const link = screen.getByRole("link", { name: /generate your plan/i })
-      expect(link).toHaveAttribute("href", "/onboarding")
+      expect(
+        screen.getByRole("heading", { name: "How do you want to train?" })
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole("link", { name: "Generate a Workout" })
+      ).toHaveAttribute("href", "/on-demand-workouts/new")
+      expect(
+        screen.getByRole("button", { name: "Build a 4-Week Plan" })
+      ).toBeInTheDocument()
     })
 
-    it("does not render program name in no_program state", () => {
+    it("keeps both choices available after failed generation and retries explicitly", async () => {
       const data: DashboardState = { kind: "no_program", profile: BASE_PROFILE }
-      render(<DashboardPage data={data} />)
+      const generatePlan = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Unavailable"))
+        .mockReturnValueOnce(new Promise<never>(() => undefined))
+      const user = userEvent.setup()
+      render(<DashboardPage data={data} generatePlan={generatePlan} />)
+
+      expect(generatePlan).not.toHaveBeenCalled()
+      await user.click(
+        screen.getByRole("button", { name: "Build a 4-Week Plan" })
+      )
+      expect(await screen.findByRole("alert")).toHaveTextContent("Try again.")
       expect(
-        screen.queryByRole("heading", { level: 1 })
-      ).not.toBeInTheDocument()
+        screen.getByRole("link", { name: "Generate a Workout" })
+      ).toBeInTheDocument()
+      await user.click(
+        screen.getByRole("button", { name: "Build a 4-Week Plan" })
+      )
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Building your program"
+      )
+      expect(generatePlan).toHaveBeenCalledTimes(2)
     })
   })
 

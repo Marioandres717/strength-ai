@@ -13,6 +13,9 @@ dist-ssr
 **/routeTree.gen.ts
 *.gen.ts
 
+# Keep the Stitch export byte-for-byte
+/DESIGN.md
+
 # Coverage
 coverage
 test-results

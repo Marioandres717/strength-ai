@@ -23,6 +23,8 @@ import { StepIndicator } from "./StepIndicator"
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert"
 import { Button } from "./ui/button"
 import { Textarea } from "./ui/textarea"
+import { saveOnboardingProfileFn } from "../functions/saveOnboardingProfile"
+import { trainingSetupSchema } from "../../lib/trainingSetup"
 import type {
   EquipmentPreset,
   Experience,
@@ -62,7 +64,7 @@ const STEP_COPY = {
   5: [
     "Optional Calibration",
     "Anything else?",
-    "Note any injuries, mobility constraints, or specific lifts you want prioritized.",
+    "Note any injuries, mobility constraints, or lifts you want to prioritize. This is optional.",
   ],
 } as const
 
@@ -179,11 +181,18 @@ const requiredChoices = [
 
 export function OnboardingPage({
   generatePlan,
-}: { generatePlan?: PlanGenerator } = {}) {
+  saveProfile = saveOnboardingProfileFn,
+}: {
+  generatePlan?: PlanGenerator
+  saveProfile?: (
+    options: Parameters<typeof saveOnboardingProfileFn>[0]
+  ) => ReturnType<typeof saveOnboardingProfileFn>
+} = {}) {
   const router = useRouter()
   const [step, setStep] = useState<Step>(1)
   const [data, setData] = useState<WizardData>({})
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const previousStep = useRef<Step>(1)
 
@@ -198,10 +207,29 @@ export function OnboardingPage({
     setData((previous) => ({ ...previous, [field]: value }))
   }
 
-  function submit(skipNotes = false) {
-    if (skipNotes) update("customDirectives", undefined)
+  function submit() {
     setError(null)
     setStep("loading")
+  }
+
+  async function skipPlan() {
+    if (saving) return
+    const setup = trainingSetupSchema.safeParse(data)
+    if (!setup.success) {
+      setError("Check your training preferences before finishing setup.")
+      return
+    }
+
+    setSaving(true)
+    setError(null)
+    try {
+      await saveProfile({ data: setup.data })
+      await router.navigate({ to: "/", replace: true })
+    } catch {
+      setError("Could not save your setup. Try again.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (step === "loading") {
@@ -238,6 +266,7 @@ export function OnboardingPage({
               size="icon"
               className="onboarding-nav col-start-1 row-start-1"
               aria-label="Go back"
+              disabled={saving}
               onClick={() => setStep((step - 1) as Step)}
             >
               <ArrowLeft aria-hidden="true" className="size-[22px]" />
@@ -332,13 +361,14 @@ export function OnboardingPage({
           </div>
         )}
         {step === 5 && (
-          <div className="grid gap-4">
-            <label className="sr-only" htmlFor="onboarding-notes">
+          <div className="grid gap-2">
+            <label className="text-sm font-semibold" htmlFor="onboarding-notes">
               Training notes (optional)
             </label>
             <Textarea
               id="onboarding-notes"
               value={data.customDirectives ?? ""}
+              disabled={saving}
               onChange={(event) =>
                 update("customDirectives", event.target.value)
               }
@@ -346,16 +376,6 @@ export function OnboardingPage({
               rows={5}
               className="onboarding-notes"
             />
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                className="onboarding-skip"
-                onClick={() => submit(true)}
-              >
-                Skip
-              </Button>
-            </div>
             {error && (
               <Alert className="onboarding-error">
                 <AlertTitle>Something went wrong</AlertTitle>
@@ -366,11 +386,11 @@ export function OnboardingPage({
         )}
       </main>
 
-      <footer className="onboarding-column pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <footer className="onboarding-column grid gap-2 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <Button
           type="button"
           className="onboarding-primary"
-          disabled={!canContinue}
+          disabled={!canContinue || saving}
           onClick={() => {
             if (step === 5) submit()
             else setStep((step + 1) as Step)
@@ -383,6 +403,17 @@ export function OnboardingPage({
             className="size-5"
           />
         </Button>
+        {step === 5 && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="onboarding-skip"
+            disabled={saving}
+            onClick={() => void skipPlan()}
+          >
+            {saving ? "Saving setup…" : "Skip for now"}
+          </Button>
+        )}
       </footer>
     </div>
   )
