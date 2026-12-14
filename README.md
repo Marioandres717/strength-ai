@@ -104,7 +104,6 @@ comparisons.
 ## Documentation
 
 - **[AGENTS.md](./AGENTS.md)** — Full system architecture and conventions
-- **[.claude/docs/design.md](./.claude/docs/design.md)** — Complete design rationale
 
 ---
 
