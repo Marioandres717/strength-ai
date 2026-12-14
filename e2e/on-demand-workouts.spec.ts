@@ -337,7 +337,10 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
   // Another device deletes the definition while this device is disconnected.
   deleteOnDemandWorkoutOperation(database.db, preview.id)
   await context.setOffline(false)
-  await offline.getByRole("button", { name: "Retry sync" }).click()
+  // Reconnecting automatically drains the outbox and hides the retry action.
+  await expect(
+    offline.getByText("All workouts synced.", { exact: true })
+  ).toBeVisible()
   await expect
     .poll(
       () =>
@@ -358,7 +361,6 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
   expect(database.db.select().from(plannedExercise).all()).toEqual(
     programBefore
   )
-  await offline.getByRole("button", { name: "Retry sync" }).click()
   await offline.reload()
   await expect(
     offline.getByRole("heading", { name: "On-demand workouts", exact: true })
