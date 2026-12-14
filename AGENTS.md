@@ -7,10 +7,10 @@ and one primary action at a time.
 
 ## Project guidance
 
-- Read matching skills in `.claude/skills/` before applying general guidance.
+- Read matching skills in `.agents/skills/` before applying general guidance.
   Prefer the closest match; skills are local instructions, not dependencies.
-- Use the source code for current implementation and schema details,
-  `package.json` for commands, and `.claude/docs/design.md` for design rationale.
+- Use the source code for current implementation and schema details and
+  `package.json` for commands. Consult `DESIGN.md` where available for visual guidance.
 - Keep this file focused on durable instructions; do not add roadmap status,
   file inventories, or copies of data models.
 - Keep changes within the requested scope. The target is responsive web for a
