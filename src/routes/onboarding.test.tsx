@@ -10,8 +10,9 @@ const { mockNavigate } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
 }))
 
-const { mockGeneratePlanFn } = vi.hoisted(() => ({
+const { mockGeneratePlanFn, mockSaveProfileFn } = vi.hoisted(() => ({
   mockGeneratePlanFn: vi.fn(),
+  mockSaveProfileFn: vi.fn(),
 }))
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -24,6 +25,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 
 vi.mock("../functions/generatePlan", () => ({
   generatePlanFn: mockGeneratePlanFn,
+}))
+
+vi.mock("../functions/saveOnboardingProfile", () => ({
+  saveOnboardingProfileFn: mockSaveProfileFn,
 }))
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -65,6 +70,7 @@ describe("OnboardingPage wizard", () => {
   beforeEach(() => {
     mockNavigate.mockReset()
     mockGeneratePlanFn.mockClear()
+    mockSaveProfileFn.mockReset().mockResolvedValue({ profileId: "p1" })
     // Never-resolving promise by default so the loading screen doesn't advance
     mockGeneratePlanFn.mockReturnValue(new Promise<never>(() => undefined))
   })
@@ -335,7 +341,9 @@ describe("OnboardingPage wizard", () => {
       expect(
         screen.getByRole("button", { name: "Build My Program" })
       ).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument()
+      expect(
+        screen.getByRole("button", { name: "Skip for now" })
+      ).toBeInTheDocument()
     })
 
     it("Build My Program is enabled even with an empty textarea", async () => {
@@ -389,7 +397,7 @@ describe("OnboardingPage wizard", () => {
         screen.queryByRole("button", { name: "Build My Program" })
       ).not.toBeInTheDocument()
       expect(
-        screen.queryByRole("button", { name: "Skip" })
+        screen.queryByRole("button", { name: "Skip for now" })
       ).not.toBeInTheDocument()
     })
 
@@ -413,41 +421,44 @@ describe("OnboardingPage wizard", () => {
 
   // ── Skip path ────────────────────────────────────────────────────────────────
 
-  describe("Skip on step 5", () => {
-    it("transitions to loading screen when Skip is clicked", async () => {
+  describe("Skip for now on step 5", () => {
+    it("saves setup and entered notes without generating a plan", async () => {
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Skip" }))
-      expect(screen.getByText("Building your program...")).toBeInTheDocument()
+      await user.type(
+        screen.getByRole("textbox"),
+        "Prefer neutral-grip pressing"
+      )
+      await user.click(screen.getByRole("button", { name: "Skip for now" }))
+
+      expect(mockSaveProfileFn).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          goal: "strength",
+          equipmentPreset: "full_gym",
+          experience: "intermediate",
+          daysPerWeek: 4,
+          sessionLengthMin: 60,
+          customDirectives: "Prefer neutral-grip pressing",
+        },
+      })
+      expect(mockGeneratePlanFn).not.toHaveBeenCalled()
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/", replace: true })
     })
 
-    it("passes undefined customDirectives when Skip is used", async () => {
+    it("keeps the notes and offers a retry if setup fails to save", async () => {
+      mockSaveProfileFn.mockRejectedValueOnce(new Error("Unavailable"))
       const { user } = setup()
       await goToStep5(user)
-      await user.click(screen.getByRole("button", { name: "Skip" }))
-      await act(async () => {
-        await Promise.resolve()
-        await Promise.resolve()
-      })
-      const callArg = mockGeneratePlanFn.mock.calls[0]?.[0] as {
-        data: { customDirectives?: string }
-      }
-      expect(callArg.data.customDirectives).toBeUndefined()
-    })
+      const notes = screen.getByRole("textbox")
+      await user.type(notes, "Some notes")
+      const skip = screen.getByRole("button", { name: "Skip for now" })
+      await user.click(skip)
 
-    it("clears previously typed directives when Skip is used", async () => {
-      const { user } = setup()
-      await goToStep5(user)
-      await user.type(screen.getByRole("textbox"), "some text")
-      await user.click(screen.getByRole("button", { name: "Skip" }))
-      await act(async () => {
-        await Promise.resolve()
-        await Promise.resolve()
-      })
-      const callArg = mockGeneratePlanFn.mock.calls[0]?.[0] as {
-        data: { customDirectives?: string }
-      }
-      expect(callArg.data.customDirectives).toBeUndefined()
+      expect(await screen.findByRole("alert")).toHaveTextContent("Try again")
+      expect(notes).toHaveValue("Some notes")
+      expect(mockNavigate).not.toHaveBeenCalled()
+      await user.click(skip)
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/", replace: true })
     })
   })
 
@@ -490,7 +501,9 @@ describe("OnboardingPage wizard", () => {
       expect(
         screen.getByRole("button", { name: "Build My Program" })
       ).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument()
+      expect(
+        screen.getByRole("button", { name: "Skip for now" })
+      ).toBeInTheDocument()
     })
   })
 

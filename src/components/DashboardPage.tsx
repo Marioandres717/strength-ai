@@ -9,36 +9,21 @@ import { NextSessionCard } from "./dashboard/NextSessionCard"
 import { WeekGrid } from "./dashboard/WeekGrid"
 import { WeekProgressBar } from "./dashboard/WeekProgressBar"
 import { ProgramFooter } from "./dashboard/ProgramFooter"
+import { TrainingChoicePage } from "./TrainingChoicePage"
 
 interface DashboardPageProps {
   data: DashboardState
+  generatePlan?: React.ComponentProps<typeof TrainingChoicePage>["generatePlan"]
 }
 
-export function DashboardPage({ data }: DashboardPageProps) {
+export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
   const router = useRouter()
   const [selectedSessionId, setSelectedSessionId] = useState("")
   const [targetSessionId, setTargetSessionId] = useState("")
   const [actionError, setActionError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   if (data.kind === "no_program") {
-    return (
-      <div className="bg-canvas min-h-screen">
-        <div className="mx-auto flex max-w-md flex-col items-center justify-center px-6 py-24 text-center">
-          <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
-            No active program
-          </p>
-          <p className="text-muted mb-6 text-sm">
-            You don&apos;t have an active training program yet.
-          </p>
-          <Link
-            to="/onboarding"
-            className="bg-accent rounded-2xl px-6 py-3 text-sm font-bold text-black transition-opacity hover:opacity-90"
-          >
-            Generate your plan →
-          </Link>
-        </div>
-      </div>
-    )
+    return <TrainingChoicePage generatePlan={generatePlan} />
   }
 
   if (data.kind !== "active") {

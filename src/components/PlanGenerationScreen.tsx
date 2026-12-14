@@ -91,7 +91,7 @@ export function PlanGenerationStatus({
   completedCount,
   headingRef,
 }: {
-  completedCount: number
+  completedCount?: number
   headingRef?: Ref<HTMLHeadingElement>
 }) {
   return (
@@ -140,29 +140,31 @@ export function PlanGenerationStatus({
       <p className="mb-8 text-center text-sm/5 text-(--onboarding-muted)">
         Optimizing volume, intensity, and progression
       </p>
-      <ul className="grid w-full max-w-xs gap-3">
-        {LOADING_STEPS.map((label, index) => {
-          const done = index < completedCount
-          const active = index === completedCount
-          return (
-            <li
-              key={label}
-              className="onboarding-status flex items-center gap-3 p-3.5 text-sm font-medium"
-              data-done={done}
-              aria-current={active ? "step" : undefined}
-            >
-              <span
-                aria-hidden="true"
-                className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${done ? "border-(--onboarding-accent) text-(--onboarding-accent)" : active ? "border-(--onboarding-accent) motion-safe:animate-pulse" : "border-(--onboarding-border-strong)"}`}
+      {completedCount !== undefined && (
+        <ul className="grid w-full max-w-xs gap-3">
+          {LOADING_STEPS.map((label, index) => {
+            const done = index < completedCount
+            const active = index === completedCount
+            return (
+              <li
+                key={label}
+                className="onboarding-status flex items-center gap-3 p-3.5 text-sm font-medium"
+                data-done={done}
+                aria-current={active ? "step" : undefined}
               >
-                {done && <Check className="size-3" />}
-              </span>
-              {label}
-              {done && <span className="sr-only"> complete</span>}
-            </li>
-          )
-        })}
-      </ul>
+                <span
+                  aria-hidden="true"
+                  className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${done ? "border-(--onboarding-accent) text-(--onboarding-accent)" : active ? "border-(--onboarding-accent) motion-safe:animate-pulse" : "border-(--onboarding-border-strong)"}`}
+                >
+                  {done && <Check className="size-3" />}
+                </span>
+                {label}
+                {done && <span className="sr-only"> complete</span>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
