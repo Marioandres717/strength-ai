@@ -1,19 +1,14 @@
 {
+  "entry": ["scripts/seed-browser-scenario.ts"],
   "ignoreDependencies": [
+    "@playwright/cli",
     "@tanstack/react-router-ssr-query",
     "@tanstack/router-plugin",
     "eslint-plugin-tailwindcss",
     "eslint-plugin-vitest"
   ],
-  "ignoreFiles": [
-    "src/components/ThemeToggle.tsx",
-    "src/components/ui/progress.tsx",
-    "src/components/ui/tabs.tsx",
-    "**/*.stories.tsx",
-    ".storybook/*",
-    "storybook-static/**"
-  ],
   "ignoreIssues": {
+    ".agents/skills/stitch-extract-design-md/**": ["unlisted", "exports"],
     "lib/ai.ts": ["exports", "types"],
     "lib/db.ts": ["exports"],
     "src/components/ui/button.tsx": ["exports"],
