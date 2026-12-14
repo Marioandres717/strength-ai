@@ -58,7 +58,8 @@ it("shows pounds for prior performance and increments by five pounds", () => {
     />
   )
 
-  expect(screen.getAllByText("220.5")).toHaveLength(2)
+  expect(screen.getByText("220.5")).toBeVisible()
+  expect(screen.getByRole("spinbutton", { name: "Weight" })).toHaveValue(220.5)
   expect(screen.getAllByText("lbs").length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole("button", { name: "Increase Weight" }))
   expect(onWeightChange).toHaveBeenCalledWith(225.5)
