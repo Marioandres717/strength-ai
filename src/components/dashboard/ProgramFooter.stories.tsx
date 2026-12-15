@@ -4,6 +4,15 @@ import { ProgramFooter } from "./ProgramFooter"
 const meta = {
   title: "Dashboard/Components/Program Footer",
   component: ProgramFooter,
+  decorators: [
+    (Story) => (
+      <div className="program-page">
+        <div className="program-column">
+          <Story />
+        </div>
+      </div>
+    ),
+  ],
   args: { program },
 } satisfies Meta<typeof ProgramFooter>
 export default meta

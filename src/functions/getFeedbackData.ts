@@ -13,6 +13,8 @@ import {
 } from "../../lib/schema"
 import { canApplyProgramRules, computeProgression } from "../../lib/rules"
 import type { ProgressionChange } from "./completeSession"
+import { summarizeWorkout } from "../lib/workoutTelemetry"
+import type { WorkoutTelemetry } from "../lib/workoutTelemetry"
 
 export interface GetFeedbackDataResult {
   returnTo?: "/" | "/on-demand-workouts"
@@ -21,6 +23,7 @@ export interface GetFeedbackDataResult {
   workoutLogId: string
   sessionName: string
   progressionChanges: ProgressionChange[]
+  telemetry: WorkoutTelemetry
 }
 
 const inputSchema = z.object({
@@ -59,12 +62,17 @@ export async function getFeedbackDataOperation(
       log.sessionTemplateId ? "planned" : "on_demand_workout"
     )
   ) {
+    const sets = await database
+      .select()
+      .from(setLog)
+      .where(eq(setLog.workoutLogId, workoutLogId))
     return {
       units: log.runSnapshot?.units ?? profile?.units ?? "kg",
       workoutLogId,
       sessionName: log.runSnapshot?.title ?? "On-demand workout",
       progressionChanges: [],
       returnTo: "/on-demand-workouts",
+      telemetry: summarizeWorkout(sets, log.startedAt, log.completedAt),
     }
   }
   if (!log.sessionTemplateId) throw new Error("Invalid source.")
@@ -92,6 +100,8 @@ export async function getFeedbackDataOperation(
     .innerJoin(exercise, eq(plannedExercise.exerciseId, exercise.id))
     .where(eq(setLog.workoutLogId, workoutLogId))
 
+  const telemetrySets = new Map<string, (typeof allSets)[number]["setLog"]>()
+
   // Group sets by plannedExerciseId and compute progression
   const setsByExercise = new Map<
     string,
@@ -104,6 +114,11 @@ export async function getFeedbackDataOperation(
 
   for (const row of allSets) {
     const key = row.planned.id
+    const setKey = `${key}:${row.setLog.setNumber}`
+    const previousSet = telemetrySets.get(setKey)
+    if (!previousSet || previousSet.loggedAt < row.setLog.loggedAt) {
+      telemetrySets.set(setKey, row.setLog)
+    }
     if (!setsByExercise.has(key)) {
       setsByExercise.set(key, {
         planned: row.planned,
@@ -149,6 +164,11 @@ export async function getFeedbackDataOperation(
     workoutLogId,
     sessionName,
     progressionChanges,
+    telemetry: summarizeWorkout(
+      [...telemetrySets.values()],
+      log.startedAt,
+      log.completedAt
+    ),
   }
 }
 

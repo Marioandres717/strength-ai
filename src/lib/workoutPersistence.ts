@@ -22,6 +22,7 @@ import { getFeedbackDataFn } from "../functions/getFeedbackData"
 import type { GetFeedbackDataResult } from "../functions/getFeedbackData"
 import { suggestLoad } from "../../lib/loadSuggestions"
 import { prescriptionId } from "../types/session"
+import { summarizeWorkout } from "./workoutTelemetry"
 
 export interface SetCommit {
   prescriptionRef: PrescriptionRef
@@ -543,6 +544,9 @@ export async function loadWorkoutFeedback(
     } catch {
       /* Cached completion remains available. */
     }
+    const sets = (await repositoryAll<LocalSet>("sets")).filter(
+      (set) => set.workoutLogId === id
+    )
     return {
       workoutLogId: id,
       sessionName: local.run.title,
@@ -550,6 +554,11 @@ export async function loadWorkoutFeedback(
       progressionChanges: [],
       returnTo: local.returnTo,
       pendingSync: !local.completionAcknowledged,
+      telemetry: summarizeWorkout(
+        sets,
+        new Date(local.run.startedAt),
+        new Date(local.completedAt)
+      ),
     }
   }
   return getFeedbackDataFn({ data: { workoutLogId: id } })

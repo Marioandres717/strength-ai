@@ -1,4 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router"
+import { CalendarDays, ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { type DashboardState } from "../functions/getDashboardData"
 import { saveUnitsFn } from "../functions/saveUnits"
@@ -10,6 +11,8 @@ import { WeekGrid } from "./dashboard/WeekGrid"
 import { WeekProgressBar } from "./dashboard/WeekProgressBar"
 import { ProgramFooter } from "./dashboard/ProgramFooter"
 import { TrainingChoicePage } from "./TrainingChoicePage"
+import { Button } from "./ui/button"
+import "./dashboard/program.css"
 
 interface DashboardPageProps {
   data: DashboardState
@@ -84,40 +87,37 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
   const programComplete = currentWeek > program.weeksTotal
 
   return (
-    <div className="bg-canvas min-h-screen">
-      <div className="mx-auto max-w-md px-6 pt-8 pb-16">
-        {/* Program header */}
-        <ProgramHeader
-          program={program}
-          currentWeek={currentWeek}
-          sessionLengthMin={profile.sessionLengthMin}
-        />
+    <main className="program-page">
+      <div className="program-column grid gap-6">
+        <header>
+          <ProgramHeader
+            program={program}
+            currentWeek={currentWeek}
+            sessionLengthMin={profile.sessionLengthMin}
+          />
 
-        <div className="mt-5 flex items-center justify-between gap-3">
-          <span className="text-muted text-sm">Weight units</span>
-          <div
-            role="group"
-            aria-label="Weight units"
-            className="border-border flex rounded-xl border p-1"
-          >
-            {(["kg", "lbs"] as const).map((units) => (
-              <button
-                key={units}
-                type="button"
-                aria-pressed={profile.units === units}
-                disabled={saving}
-                onClick={() => void changeUnits(units)}
-                className={`rounded-lg px-4 py-2 text-sm font-semibold ${profile.units === units ? "bg-accent text-black" : "text-muted"}`}
-              >
-                {units}
-              </button>
-            ))}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-(--program-line) pt-3">
+            <span className="text-sm font-semibold">Weight units</span>
+            <div
+              role="group"
+              aria-label="Weight units"
+              className="flex rounded-full border border-(--program-line) bg-(--program-card) p-1"
+            >
+              {(["kg", "lbs"] as const).map((units) => (
+                <button
+                  key={units}
+                  type="button"
+                  aria-pressed={profile.units === units}
+                  disabled={saving}
+                  onClick={() => void changeUnits(units)}
+                  className="min-h-9 min-w-12 rounded-full px-3 text-xs font-bold text-(--program-muted) aria-pressed:bg-(--program-accent) aria-pressed:text-(--program-ink)"
+                >
+                  {units}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-
-        <div className="border-border my-8 border-t" />
-
-        {/* Next session / week-done / program-done */}
+        </header>
         {programComplete ? (
           <ProgramCompleteState />
         ) : weekDone ? (
@@ -125,32 +125,55 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
             currentWeek={currentWeek}
             weeksTotal={program.weeksTotal}
           />
-        ) : (
+        ) : nextSession ? (
           <NextSessionCard
-            session={nextSession!}
+            session={nextSession}
             sessionLengthMin={profile.sessionLengthMin}
           />
-        )}
-
-        <div className="border-border my-8 border-t" />
+        ) : null}
 
         {/* This week */}
-        <section>
-          <p className="text-muted mb-3 text-xs font-semibold tracking-widest uppercase">
+        <section aria-labelledby="this-week-heading" className="grid gap-3">
+          <h2 id="this-week-heading" className="program-label">
             This Week
-          </p>
-          <WeekGrid sessions={sessionsThisWeek} nextSession={nextSession} />
+          </h2>
+          {sessionsThisWeek.length > 0 ? (
+            <>
+              <WeekProgressBar
+                done={doneSessions.length}
+                total={sessionsThisWeek.length}
+              />
+              <WeekGrid
+                sessions={sessionsThisWeek}
+                nextSession={nextSession}
+                sessionLengthMin={profile.sessionLengthMin}
+              />
+            </>
+          ) : (
+            <p className="program-card p-4 text-sm text-(--program-muted)">
+              No sessions are scheduled for this week.
+            </p>
+          )}
           {eligibleSessions.length >= 2 && (
-            <div className="mt-4 flex flex-col gap-2">
-              <p className="text-muted text-xs font-semibold tracking-widest uppercase">
+            <details className="program-card group">
+              <summary className="program-label flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3">
+                <CalendarDays
+                  aria-hidden="true"
+                  className="size-4 text-(--program-accent)"
+                />
                 Swap workout days
-              </p>
-              <div className="flex gap-2">
+                <ChevronDown
+                  aria-hidden="true"
+                  className="ml-auto size-4 group-open:rotate-180"
+                />
+              </summary>
+              <div className="grid gap-2 px-4 pb-4">
                 <select
                   aria-label="First workout"
                   value={selectedSessionId}
                   onChange={(event) => setSelectedSessionId(event.target.value)}
-                  className="border-border bg-surface min-w-0 flex-1 rounded-xl border p-2 text-sm text-white"
+                  className="min-h-11 w-full rounded-lg border border-(--program-line) bg-(--program-surface) p-2 text-sm"
+                  disabled={saving}
                 >
                   <option value="">Choose workout</option>
                   {eligibleSessions.map((session) => (
@@ -166,7 +189,8 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
                   aria-label="Second workout"
                   value={targetSessionId}
                   onChange={(event) => setTargetSessionId(event.target.value)}
-                  className="border-border bg-surface min-w-0 flex-1 rounded-xl border p-2 text-sm text-white"
+                  className="min-h-11 w-full rounded-lg border border-(--program-line) bg-(--program-surface) p-2 text-sm"
+                  disabled={saving}
                 >
                   <option value="">Swap with</option>
                   {eligibleSessions
@@ -182,38 +206,32 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
                       </option>
                     ))}
                 </select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={
+                    !selectedSessionId ||
+                    !targetSessionId ||
+                    selectedSessionId === targetSessionId ||
+                    saving
+                  }
+                  onClick={() => void swapDays()}
+                  className="min-h-11"
+                >
+                  {saving ? "Saving..." : "Swap days"}
+                </Button>
               </div>
-              <button
-                type="button"
-                disabled={
-                  !selectedSessionId ||
-                  !targetSessionId ||
-                  selectedSessionId === targetSessionId ||
-                  saving
-                }
-                onClick={() => void swapDays()}
-                className="border-border bg-surface rounded-xl border px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Swap days"}
-              </button>
-            </div>
+            </details>
           )}
           {actionError && (
             <p role="alert" className="mt-3 text-sm text-red-300">
               {actionError}
             </p>
           )}
-          <WeekProgressBar
-            done={doneSessions.length}
-            total={sessionsThisWeek.length}
-          />
         </section>
-
-        <div className="border-border my-8 border-t" />
-
         <ProgramFooter program={program} />
       </div>
-    </div>
+    </main>
   )
 }
 
@@ -226,14 +244,12 @@ function WeekCompleteState({
 }) {
   const isLastWeek = currentWeek >= weeksTotal
   return (
-    <div className="border-border bg-surface rounded-2xl border p-5">
-      <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
-        Week {currentWeek} complete
-      </p>
+    <div className="program-card p-5">
+      <p className="program-label mb-2">Week {currentWeek} complete</p>
       <p className="mb-1 text-xl font-bold text-white">All sessions done!</p>
-      <p className="text-muted text-sm">
+      <p className="text-sm text-(--program-muted)">
         {isLastWeek
-          ? "You&apos;ve finished the final week of this program."
+          ? "You've finished the final week of this program."
           : `Week ${currentWeek + 1} starts next week — rest up.`}
       </p>
     </div>
@@ -242,20 +258,18 @@ function WeekCompleteState({
 
 function ProgramCompleteState() {
   return (
-    <div className="border-border bg-surface rounded-2xl border p-5">
-      <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
-        Program complete
-      </p>
+    <div className="program-card p-5">
+      <p className="program-label mb-2">Program complete</p>
       <p className="mb-1 text-xl font-bold text-white">
         You finished the program!
       </p>
-      <p className="text-muted mb-5 text-sm">
+      <p className="mb-5 text-sm text-(--program-muted)">
         Ready for your next challenge? Generate a new program to keep
         progressing.
       </p>
       <Link
         to="/onboarding"
-        className="bg-accent inline-block rounded-2xl px-5 py-2.5 text-sm font-bold text-black transition-opacity hover:opacity-90"
+        className="program-primary inline-flex min-h-11 items-center rounded-lg px-5 text-sm font-bold"
       >
         Start a new program →
       </Link>

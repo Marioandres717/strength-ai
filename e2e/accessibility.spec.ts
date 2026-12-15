@@ -2,7 +2,7 @@ import { E2E_IDS } from "./fixtures/database"
 import { expect, test } from "./fixtures/test"
 import { expectNoA11yViolations } from "./helpers/accessibility"
 
-test("dashboard, active set, rest timer, and feedback pass Axe A/AA", async ({
+test("dashboard, active set, rest timer, and workout closeout pass Axe A/AA", async ({
   page,
 }) => {
   await page.goto("/")
@@ -27,7 +27,12 @@ test("dashboard, active set, rest timer, and feedback pass Axe A/AA", async ({
   await page.getByRole("button", { name: "Complete Workout" }).click()
   await expect(page).toHaveURL(/\/feedback\//)
   await expect(
-    page.getByRole("heading", { name: "Session Logged" })
+    page.getByRole("heading", { name: "Session Complete!" })
+  ).toBeVisible()
+  await expectNoA11yViolations(page)
+  await page.getByRole("link", { name: "Log Feedback & Finish" }).click()
+  await expect(
+    page.getByRole("heading", { name: "Session Feedback" })
   ).toBeVisible()
   await expectNoA11yViolations(page)
 })

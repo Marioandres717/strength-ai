@@ -38,7 +38,7 @@ export function OnDemandRequestStatus({
         <section
           ref={resultRef}
           aria-label="Request details"
-          className="flex flex-col gap-3"
+          className="generator-panel generator-status flex flex-col gap-3"
         >
           <h2 className="font-semibold">Request details</h2>
           {selectedRequest && (
@@ -114,7 +114,7 @@ export function OnDemandRequestStatus({
         </section>
       )}
       {recent.length > 0 && (
-        <section className="flex flex-col gap-3">
+        <section className="generator-panel generator-status flex flex-col gap-3">
           <h2 className="font-semibold">Recent requests</h2>
           {recent.map((r) => (
             <Button

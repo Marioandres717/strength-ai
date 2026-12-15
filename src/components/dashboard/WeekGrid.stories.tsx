@@ -37,9 +37,22 @@ const next = {
   },
 }
 const meta = {
-  title: "Dashboard/Components/Week Grid",
+  title: "Dashboard/Components/Weekly Sessions",
   component: WeekGrid,
-  args: { sessions: [completed, missed, next], nextSession: next },
+  decorators: [
+    (Story) => (
+      <div className="program-page">
+        <div className="program-column">
+          <Story />
+        </div>
+      </div>
+    ),
+  ],
+  args: {
+    sessions: [completed, missed, next],
+    nextSession: next,
+    sessionLengthMin: 60,
+  },
 } satisfies Meta<typeof WeekGrid>
 export default meta
 type Story = StoryObj<typeof meta>

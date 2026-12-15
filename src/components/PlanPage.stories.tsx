@@ -18,3 +18,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const ActivePlan: Story = {}
+export const EmptyWeek: Story = {
+  args: {
+    data: {
+      kind: "active",
+      profile,
+      program,
+      currentWeek: 2,
+      sessionsByWeek: { 1: [session] },
+    },
+  },
+}

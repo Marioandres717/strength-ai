@@ -6,19 +6,19 @@ import { WeekProgressBar } from "./WeekProgressBar"
 
 describe("WeekProgressBar", () => {
   describe("label text", () => {
-    it("renders 'X of Y sessions this week' with correct counts", () => {
+    it("renders 'X of Y sessions completed' with correct counts", () => {
       render(<WeekProgressBar done={2} total={5} />)
-      expect(screen.getByText("2 of 5 sessions this week")).toBeInTheDocument()
+      expect(screen.getByText("2 of 5 sessions completed")).toBeInTheDocument()
     })
 
-    it("renders '0 of 0 sessions this week' when total is zero", () => {
+    it("renders '0 of 0 sessions completed' when total is zero", () => {
       render(<WeekProgressBar done={0} total={0} />)
-      expect(screen.getByText("0 of 0 sessions this week")).toBeInTheDocument()
+      expect(screen.getByText("0 of 0 sessions completed")).toBeInTheDocument()
     })
 
-    it("renders '3 of 3 sessions this week' when all done", () => {
+    it("renders '3 of 3 sessions completed' when all done", () => {
       render(<WeekProgressBar done={3} total={3} />)
-      expect(screen.getByText("3 of 3 sessions this week")).toBeInTheDocument()
+      expect(screen.getByText("3 of 3 sessions completed")).toBeInTheDocument()
     })
   })
 

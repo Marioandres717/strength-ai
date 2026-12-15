@@ -1,4 +1,7 @@
+import { ArrowRight, Clock3, Dumbbell } from "lucide-react"
 import type { SessionWithExercises } from "../../functions/getDashboardData"
+import { Button } from "../ui/button"
+import "./program.css"
 
 interface NextSessionCardProps {
   session: SessionWithExercises
@@ -16,68 +19,79 @@ export function NextSessionCard({
   sessionLengthMin,
 }: NextSessionCardProps) {
   const { template, exercises } = session
-  const previewExercises = exercises.slice(0, 3)
-  const extraCount = exercises.length - 3
+  const [leadExercise, ...otherPreviews] = exercises.slice(0, 3)
+  const additionalExercises = exercises.length - 3
 
   return (
-    <div>
-      <p className="text-muted mb-3 text-xs font-semibold tracking-widest uppercase">
+    <section aria-labelledby="next-session-heading">
+      <h2 id="next-session-heading" className="program-label mb-3">
         Next Session
-      </p>
-      <div className="border-border bg-surface rounded-2xl border p-5">
-        {/* Header */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted text-xs font-semibold tracking-widest uppercase">
+      </h2>
+      <div className="program-card relative grid gap-4 overflow-hidden p-4 sm:p-5">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-(--program-accent)/60 to-transparent"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-extrabold tracking-wider uppercase">
             {template.dayLabel}
-          </p>
-          <span className="bg-accent/10 text-accent rounded-full px-3 py-1 text-xs font-semibold">
+          </h3>
+          <span className="rounded-full border border-(--program-accent)/25 bg-(--program-active) px-2.5 py-1 text-xs font-bold text-(--program-accent)">
             {FOCUS_LABELS[template.focus] ?? template.focus}
           </span>
         </div>
-
-        {/* Exercise chips */}
-        <div className="mb-5 flex flex-wrap gap-2">
-          {previewExercises.map(({ exercise: ex, planned }) => (
-            <div
-              key={ex.id}
-              className="border-border bg-border rounded-xl border px-3 py-2.5"
-            >
-              <p className="text-sm font-semibold text-white">{ex.name}</p>
-              <p className="text-muted mt-0.5 text-xs">
-                {planned.sets}×{planned.repRange}
+        {leadExercise && (
+          <div className="flex items-center gap-2.5 rounded-lg border border-(--program-line) bg-(--program-surface) p-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--program-raised) text-(--program-accent)">
+              <Dumbbell aria-hidden="true" className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-tight font-bold">
+                {leadExercise.exercise.name}
               </p>
             </div>
-          ))}
-          {extraCount > 0 && (
-            <div className="text-muted flex items-center px-1 text-sm">
-              +{extraCount} more
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-muted flex items-center gap-1.5 text-sm">
-            <svg
-              className="h-4 w-4 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" strokeWidth="2" />
-              <path d="M12 6v6l4 2" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            ~{sessionLengthMin} min
+            <span className="shrink-0 font-mono text-sm font-bold tabular-nums">
+              {leadExercise.planned.sets}×{leadExercise.planned.repRange}
+            </span>
           </div>
-          <a
-            href={`/session/${template.id}`}
-            className="bg-accent rounded-2xl px-5 py-2.5 text-sm font-bold text-black transition-opacity hover:opacity-90"
+        )}
+        {otherPreviews.length > 0 && (
+          <ul
+            aria-label="More planned exercises"
+            className="flex flex-wrap gap-2 text-xs text-(--program-muted)"
           >
-            Start Session →
-          </a>
+            {otherPreviews.map(({ exercise, planned }) => (
+              <li
+                key={planned.id}
+                className="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-(--program-line) bg-(--program-surface) px-2.5 py-1.5"
+              >
+                <span className="font-semibold">{exercise.name}</span>
+                <span className="font-mono tabular-nums">
+                  {planned.sets}×{planned.repRange}
+                </span>
+              </li>
+            ))}
+            {additionalExercises > 0 && (
+              <li className="self-center">+{additionalExercises} more</li>
+            )}
+          </ul>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 text-sm text-(--program-muted)">
+            <Clock3 aria-hidden="true" className="size-4" />~{sessionLengthMin}{" "}
+            min
+          </span>
+          <Button
+            asChild
+            className="program-primary min-h-11 rounded-lg px-4 font-extrabold"
+          >
+            <a href={`/session/${template.id}`}>
+              Start Session{" "}
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            </a>
+          </Button>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

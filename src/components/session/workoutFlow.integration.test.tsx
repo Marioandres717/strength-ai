@@ -195,7 +195,13 @@ function renderFeedback(workoutLogId: string, sessionName: string) {
     <FeedbackPage
       workoutLogId={workoutLogId}
       sessionName={sessionName}
-      progressionChanges={lastCompletionResult.progressionChanges}
+      units="kg"
+      telemetry={{
+        volumeKg: 1200,
+        setsLogged: 2,
+        elapsedSeconds: 540,
+        averageRir: 2,
+      }}
     />
   )
 }

@@ -7,5 +7,6 @@ export const Route = createFileRoute("/on-demand-workouts/$id")({
   component: Component,
 })
 function Component() {
-  return <OnDemandWorkoutPreviewPage data={Route.useLoaderData()} />
+  const preview = Route.useLoaderData()
+  return <OnDemandWorkoutPreviewPage key={preview.id} data={preview} />
 }

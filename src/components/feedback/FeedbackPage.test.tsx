@@ -29,15 +29,13 @@ function renderPage() {
       }}
       workoutLogId="workout-1"
       sessionName="Lower A"
-      progressionChanges={[
-        {
-          plannedExerciseId: "planned-1",
-          exerciseName: "Back Squat",
-          oldLoadKg: 100,
-          newLoadKg: 102.5,
-          reason: "Hit the top of the prescribed range.",
-        },
-      ]}
+      units="kg"
+      telemetry={{
+        volumeKg: 1200,
+        setsLogged: 2,
+        elapsedSeconds: 540,
+        averageRir: 2,
+      }}
     />
   )
 }
@@ -49,14 +47,13 @@ describe("FeedbackPage", () => {
     mockSaveFeedbackFn.mockResolvedValue({ ok: true })
   })
 
-  it("defaults fatigue to 3 out of 5 and keeps the progression summary visible", () => {
+  it("defaults fatigue to 3 out of 5 and shows the workout metrics", () => {
     renderPage()
 
     expect(screen.getByText("3 / 5")).toBeInTheDocument()
-    expect(screen.getByText("Load Progressions")).toBeInTheDocument()
-    expect(screen.getByText("Back Squat")).toBeInTheDocument()
-    expect(screen.queryByText("Adaptive Coach Active")).not.toBeInTheDocument()
-    expect(screen.queryByText("Muscle Soreness")).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Moderate Strain/ })).toBeChecked()
+    expect(screen.getByText("1,200")).toBeInTheDocument()
+    expect(screen.getByText("9:00")).toBeInTheDocument()
   })
 
   it("submits the default fatigue and notes text", async () => {
@@ -87,13 +84,16 @@ describe("FeedbackPage", () => {
 
     slider.focus()
     await user.keyboard("{ArrowRight}{ArrowRight}")
+    expect(screen.getByRole("radio", { name: /Exhausted/ })).toBeChecked()
+    await user.click(screen.getByRole("radio", { name: /Light Fatigue/ }))
+    expect(slider).toHaveAttribute("aria-valuenow", "2")
     await user.click(screen.getByRole("button", { name: "Save & Finish" }))
 
     const lastCall = mockSaveFeedbackFn.mock.calls.at(-1)
     expect(lastCall).toBeDefined()
     expect(lastCall?.[0]).toMatchObject({
       data: {
-        fatigueRating: 5,
+        fatigueRating: 2,
       },
     })
   })
@@ -107,6 +107,7 @@ describe("FeedbackPage", () => {
     })
 
     expect(textbox).toHaveValue("a".repeat(2000))
+    expect(screen.getByText("2,000 / 2,000 characters")).toBeInTheDocument()
   })
 
   it("shows a disabled saving state while persisting", async () => {
@@ -125,6 +126,10 @@ describe("FeedbackPage", () => {
       .mockRejectedValueOnce(new Error("boom"))
       .mockResolvedValueOnce({ ok: true })
     renderPage()
+    const textbox = screen.getByRole("textbox", { name: "Training Notes" })
+    await user.type(textbox, "Keep this note")
+    const rating = screen.getByRole("radio", { name: /Heavy Fatigue/ })
+    await user.click(rating)
 
     await user.click(screen.getByRole("button", { name: "Save & Finish" }))
 
@@ -133,6 +138,8 @@ describe("FeedbackPage", () => {
       screen.getByText("Failed to save feedback. Retry to finish the workout.")
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Save & Finish" })).toBeEnabled()
+    expect(textbox).toHaveValue("Keep this note")
+    expect(rating).toBeChecked()
 
     await user.click(screen.getByRole("button", { name: "Save & Finish" }))
 

@@ -1,4 +1,6 @@
+import { ArrowRight, ChevronDown, Sparkles } from "lucide-react"
 import type { SelectProgram } from "../../../lib/schema"
+import "./program.css"
 
 interface ProgramFooterProps {
   program: SelectProgram
@@ -6,25 +8,32 @@ interface ProgramFooterProps {
 
 export function ProgramFooter({ program }: ProgramFooterProps) {
   return (
-    <div className="flex flex-col gap-4">
+    <footer className="grid gap-3">
       <a
         href="/plan"
-        className="text-accent text-sm font-semibold transition-opacity hover:opacity-70"
+        className="program-card flex min-h-11 items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-(--program-accent) hover:border-(--program-accent)/50"
       >
-        View full plan →
+        View full plan <ArrowRight aria-hidden="true" className="size-4" />
       </a>
-
-      <details data-testid="ai-rationale-details" className="group">
-        <summary className="text-muted cursor-pointer list-none text-sm font-semibold transition-colors select-none hover:text-white">
-          <span className="mr-1 inline-block transition-transform group-open:rotate-90">
-            ▶
-          </span>
+      <details
+        data-testid="ai-rationale-details"
+        className="program-card group"
+      >
+        <summary className="program-label flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3">
+          <Sparkles
+            aria-hidden="true"
+            className="size-4 text-(--program-accent)"
+          />
           AI Rationale
+          <ChevronDown
+            aria-hidden="true"
+            className="ml-auto size-4 group-open:rotate-180"
+          />
         </summary>
-        <p className="text-muted mt-3 text-sm leading-relaxed">
+        <p className="px-4 pb-4 text-sm leading-relaxed text-(--program-muted)">
           {program.aiRationale}
         </p>
       </details>
-    </div>
+    </footer>
   )
 }

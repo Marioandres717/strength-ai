@@ -1,0 +1,209 @@
+@font-face {
+  font-family: "Generator Manrope";
+  src: url("../onboarding-assets/manrope-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.workout-generator {
+  --generator-canvas: #08080a;
+  --generator-panel: #0e0f12;
+  --generator-surface: #14161b;
+  --generator-hover: #1a1d24;
+  --generator-border: #2d3440;
+  --generator-text: #e5e1e4;
+  --generator-muted: #9ea8b6;
+  --generator-selected: #08211d;
+  --generator-mint: #6fffdb;
+  --generator-accent: #00e5be;
+  --generator-ink: #002019;
+  min-height: 100dvh;
+  background: var(--generator-canvas);
+  color: var(--generator-text);
+  color-scheme: dark;
+  font-family: "Generator Manrope", var(--font-sans);
+}
+
+.workout-generator .generator-width {
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding-inline: clamp(0.875rem, 5vw, 1.25rem);
+}
+
+.workout-generator .generator-header {
+  border-bottom: 1px solid var(--generator-surface);
+  background: var(--generator-canvas);
+  padding-top: env(safe-area-inset-top);
+}
+
+.workout-generator .generator-label {
+  color: var(--generator-muted);
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.workout-generator .generator-muted {
+  color: var(--generator-muted);
+}
+
+.workout-generator .generator-mint {
+  color: var(--generator-mint);
+}
+
+.workout-generator .generator-panel {
+  min-width: 0;
+  border-radius: 0.75rem;
+  background: var(--generator-panel);
+  padding: 1rem;
+  box-shadow: 0 12px 28px -18px #000;
+}
+
+.workout-generator .generator-notice {
+  border-radius: 0.5rem;
+  background: var(--generator-surface);
+  color: var(--generator-muted);
+  padding: 0.625rem 0.75rem;
+}
+
+.workout-generator .generator-input {
+  min-height: 2.75rem;
+  border-color: var(--generator-border);
+  background: var(--generator-surface);
+  color: var(--generator-text);
+  font-size: 1rem;
+}
+
+.workout-generator .generator-input::placeholder {
+  color: var(--generator-muted);
+}
+
+.workout-generator .generator-time {
+  color: var(--generator-mint);
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-generator .generator-clear {
+  background: var(--generator-panel);
+  color: var(--generator-muted);
+}
+
+.workout-generator .generator-option,
+.workout-generator .generator-choice,
+.workout-generator .generator-segment {
+  background: var(--generator-surface);
+  color: var(--generator-muted);
+}
+
+.workout-generator .generator-segment {
+  border-radius: 0.75rem;
+  padding: 0.25rem;
+}
+
+.workout-generator .generator-choice {
+  position: relative;
+  display: flex;
+  min-height: 2.75rem;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  padding-inline: 0.625rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.workout-generator .generator-segment .generator-choice {
+  justify-content: center;
+  padding-inline: 0.25rem;
+}
+
+.workout-generator .generator-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.workout-generator .generator-mark {
+  visibility: hidden;
+}
+
+.workout-generator .generator-choice:has(:checked) .generator-mark {
+  visibility: visible;
+}
+
+.workout-generator
+  :is(.generator-option, .generator-choice, .generator-clear):hover {
+  background: var(--generator-hover);
+  color: var(--generator-text);
+}
+
+.workout-generator
+  :is(.generator-option[aria-pressed="true"], .generator-choice:has(:checked)) {
+  border: 1px solid var(--generator-accent);
+  background: var(--generator-selected);
+  color: var(--generator-mint);
+}
+
+.workout-generator :is(button, a, input, textarea, select):focus-visible,
+.workout-generator .generator-choice:has(:focus-visible) {
+  outline: 2px solid var(--generator-mint);
+  outline-offset: 2px;
+}
+
+.workout-generator .generator-action,
+.workout-generator .generator-status [data-variant="default"] {
+  border-radius: 0.75rem;
+  background: var(--generator-accent);
+  color: var(--generator-ink);
+}
+
+.workout-generator .generator-action {
+  box-shadow: 0 8px 24px -6px rgb(0 229 190 / 0.35);
+}
+
+.workout-generator
+  :is(.generator-action, .generator-status [data-variant="default"]):hover {
+  background: var(--generator-mint);
+}
+
+.workout-generator
+  .generator-status
+  :is(.text-muted, [data-slot="alert-description"]) {
+  color: var(--generator-muted);
+}
+
+.workout-generator .generator-status [data-variant="outline"] {
+  min-height: 2.75rem;
+  border-color: var(--generator-border);
+  background: var(--generator-surface);
+  color: var(--generator-text);
+}
+
+.workout-generator .generator-status [data-variant="outline"]:hover,
+.workout-generator .generator-status [aria-pressed="true"] {
+  border-color: var(--generator-accent);
+  background: var(--generator-selected);
+  color: var(--generator-mint);
+}
+
+.workout-generator [data-slot="alert"] {
+  border-color: #743739;
+  background: #211416;
+  color: #ffb4ab;
+}
+
+.workout-generator [data-slot="alert-description"] {
+  color: var(--generator-text);
+}

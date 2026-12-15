@@ -1,24 +1,46 @@
-import { useState } from "react"
+import { useId, useState } from "react"
+import type { FormEvent } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { TriangleAlertIcon } from "lucide-react"
-import type { ProgressionChange } from "../../functions/completeSession"
+import {
+  ArrowRightIcon,
+  DumbbellIcon,
+  NotebookPenIcon,
+  TriangleAlertIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react"
+import type { GetFeedbackDataResult } from "../../functions/getFeedbackData"
 import { saveWorkoutFeedback } from "../../lib/workoutPersistence"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "../ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "../ui/field"
 import { Slider } from "../ui/slider"
 import { Textarea } from "../ui/textarea"
-import { formatWeight } from "../../lib/weightUnits"
-import type { WeightUnit } from "../../lib/weightUnits"
+import { WorkoutMetrics } from "./WorkoutMetrics"
+import sessionContext from "./session-context.jpg"
+import "./workoutCloseout.css"
 
-interface FeedbackPageProps {
-  returnTo?: "/" | "/on-demand-workouts"
-  pendingSync?: boolean
+const fatigueOptions = [
+  { value: 1, label: "Fresh & Energized" },
+  { value: 2, label: "Light Fatigue" },
+  { value: 3, label: "Moderate Strain" },
+  { value: 4, label: "Heavy Fatigue" },
+  { value: 5, label: "Exhausted" },
+]
+const notesLimit = 2000
+
+interface FeedbackPageProps extends Omit<
+  GetFeedbackDataResult,
+  "progressionChanges"
+> {
   onSave?: typeof saveWorkoutFeedback
-  workoutLogId: string
-  sessionName: string
-  progressionChanges: ProgressionChange[]
-  units?: WeightUnit
 }
 
 export function FeedbackPage({
@@ -27,28 +49,32 @@ export function FeedbackPage({
   pendingSync = false,
   onSave = saveWorkoutFeedback,
   sessionName,
-  progressionChanges,
-  units = "kg",
+  telemetry,
+  units,
 }: FeedbackPageProps) {
   const navigate = useNavigate()
+  const id = useId()
   const [fatigue, setFatigue] = useState(3)
   const [notes, setNotes] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const fatigueLabel = fatigueOptions.find(
+    (option) => option.value === fatigue
+  )?.label
 
-  const handleSave = async () => {
+  function exitFeedback() {
+    void navigate({ to: returnTo })
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (isSaving) return
-
     setIsSaving(true)
     setSaveError(null)
 
     try {
-      await onSave({
-        workoutLogId,
-        fatigueRating: fatigue,
-        notes,
-      })
-      void navigate({ to: returnTo })
+      await onSave({ workoutLogId, fatigueRating: fatigue, notes })
+      exitFeedback()
     } catch (error) {
       console.error("Failed to save feedback:", error)
       setSaveError("Failed to save feedback. Retry to finish the workout.")
@@ -57,149 +83,203 @@ export function FeedbackPage({
   }
 
   return (
-    <div className="bg-canvas flex min-h-screen flex-col">
-      <div className="pt-safe-top flex items-center gap-3 px-4 py-4">
-        <button
-          type="button"
-          onClick={() => void navigate({ to: returnTo })}
-          aria-label="Close"
-          className="border-border bg-surface flex size-9 items-center justify-center rounded-full border text-white"
-        >
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
+    <main className="workout-closeout">
+      <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <header className="grid min-h-16 grid-cols-[44px_1fr_44px] items-center gap-2 pb-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            onClick={exitFeedback}
+            disabled={isSaving}
+            aria-label="Dismiss feedback"
+            className="size-11 rounded-xl bg-(--closeout-elevated) text-white hover:bg-(--closeout-overlay)"
           >
-            <path
-              d="M18 6L6 18M6 6l12 12"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <p className="text-sm font-semibold text-white">Workout Complete</p>
-      </div>
+            <XIcon aria-hidden="true" />
+          </Button>
+          <div className="text-center">
+            <p className="closeout-label text-(--closeout-mint)">
+              Workout Logged
+            </p>
+            <h1 className="text-[22px] leading-tight font-extrabold tracking-tight">
+              Session Feedback
+            </h1>
+          </div>
+        </header>
 
-      <div className="pb-safe-bottom flex-1 overflow-y-auto px-5">
-        <div className="mt-2 mb-8">
-          <h1 className="text-4xl font-bold text-white">Session Logged</h1>
-          <p className="text-muted mt-2 text-sm">
-            {sessionName} · Rate the session and leave any notes worth carrying
-            forward.
-          </p>
+        <div className="relative isolate flex min-h-28 items-end overflow-hidden rounded-xl bg-(--closeout-card) px-4 py-3">
+          <img
+            src={sessionContext}
+            alt=""
+            className="pointer-events-none absolute inset-0 -z-20 size-full object-cover opacity-35 grayscale"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-t from-(--closeout-card) via-(--closeout-card)/70 to-transparent"
+          />
+          <div className="flex w-full items-end justify-between gap-3">
+            <p className="min-w-0 text-lg leading-tight font-extrabold wrap-break-word">
+              {sessionName}
+            </p>
+            <DumbbellIcon
+              aria-hidden="true"
+              className="size-8 shrink-0 rounded-full bg-(--closeout-overlay) p-2 text-(--closeout-mint)"
+            />
+          </div>
         </div>
 
+        <div className="mt-4">
+          <WorkoutMetrics telemetry={telemetry} units={units} compact />
+        </div>
         {pendingSync && (
-          <p role="status" className="text-muted mb-4 text-sm">
+          <p role="status" className="mt-4 text-xs text-(--closeout-muted)">
             Saved on this device; sync pending. Program results will be
             available after sync.
           </p>
         )}
-        {progressionChanges.length > 0 && (
-          <div className="mb-6">
-            <p className="text-muted mb-3 text-xs font-semibold tracking-widest uppercase">
-              Load Progressions
-            </p>
-            <div className="border-border divide-border divide-y rounded-2xl border">
-              {progressionChanges.map((change) => (
-                <div key={change.plannedExerciseId} className="px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-white">
-                      {change.exerciseName || "Exercise"}
-                    </p>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-muted text-sm tabular-nums">
-                        {formatWeight(change.oldLoadKg, units)}
-                      </span>
-                      <svg
-                        className="text-accent h-3.5 w-3.5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M5 12h14M12 5l7 7-7 7"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      <span className="text-accent text-sm font-bold tabular-nums">
-                        {formatWeight(change.newLoadKg, units)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        <FieldGroup className="mb-8">
-          <Field>
-            <div className="mb-4 flex items-center justify-between">
-              <FieldLabel htmlFor="fatigue">Perceived Fatigue</FieldLabel>
-              <span className="text-accent text-base font-bold tabular-nums">
-                {fatigue} / 5
-              </span>
-            </div>
-            <Slider
-              id="fatigue"
-              min={1}
-              max={5}
-              step={1}
-              value={[fatigue]}
-              onValueChange={([value]) => setFatigue(value ?? 3)}
-              aria-label="Perceived fatigue from 1 to 5"
-              className="[--color-muted:var(--color-border)] [--color-primary:var(--color-accent)] **:data-[slot=slider-thumb]:size-5 **:data-[slot=slider-thumb]:border-2 **:data-[slot=slider-track]:h-2"
-            />
-            <div className="mt-2 flex justify-between">
-              <span className="text-muted text-xs">Fresh</span>
-              <span className="text-muted text-xs">Exhausted</span>
-            </div>
-            <FieldDescription>
-              Use a 1-5 scale based on overall session fatigue.
-            </FieldDescription>
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="notes">Training Notes</FieldLabel>
-            <Textarea
-              id="notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value.slice(0, 2000))}
-              placeholder="Optional notes about fatigue, performance, or anything to review later."
-              rows={5}
-              maxLength={2000}
-            />
-            <FieldDescription>
-              Optional. Notes are trimmed automatically and capped at 2,000
-              characters.
-            </FieldDescription>
-          </Field>
-        </FieldGroup>
-
-        {saveError && (
-          <Alert variant="destructive" className="mb-6">
-            <TriangleAlertIcon />
-            <AlertTitle>Save failed</AlertTitle>
-            <AlertDescription>{saveError}</AlertDescription>
-          </Alert>
-        )}
-
-        <Button
-          type="button"
-          onClick={() => void handleSave()}
-          disabled={isSaving}
-          className="bg-accent hover:bg-accent/90 mb-6 h-14 w-full rounded-2xl text-sm font-bold text-black"
+        <form
+          onSubmit={(event) => void handleSave(event)}
+          className="mt-4 flex flex-1 flex-col gap-4"
         >
-          {isSaving ? "Saving..." : "Save & Finish"}
-        </Button>
+          <FieldGroup className="gap-4">
+            <FieldSet
+              disabled={isSaving}
+              className="closeout-card min-w-0 gap-3 p-4"
+            >
+              <FieldLegend className="sr-only">Perceived fatigue</FieldLegend>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p
+                  className="closeout-label flex items-center gap-1.5"
+                  aria-hidden="true"
+                >
+                  <ZapIcon className="size-4 text-(--closeout-mint)" />
+                  Perceived Fatigue
+                </p>
+                <p className="flex flex-wrap items-center gap-x-1.5 rounded-full bg-(--closeout-active) px-2.5 py-1 text-xs font-bold text-(--closeout-mint)">
+                  <span className="tabular-nums">{fatigue} / 5</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{fatigueLabel}</span>
+                </p>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {fatigueOptions.map(({ value, label }) => (
+                  <label
+                    key={value}
+                    className="relative grid h-12 cursor-pointer content-center justify-items-center gap-1 rounded-lg border border-transparent bg-(--closeout-overlay) text-xs font-bold text-(--closeout-muted) tabular-nums has-checked:border-(--closeout-mint)/60 has-checked:bg-(--closeout-active) has-checked:text-(--closeout-mint) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--closeout-mint)"
+                  >
+                    <input
+                      type="radio"
+                      name={`${id}-fatigue`}
+                      value={value}
+                      checked={fatigue === value}
+                      onChange={() => setFatigue(value)}
+                      aria-label={`${value} · ${label}`}
+                      className="peer sr-only"
+                    />
+                    <span aria-hidden="true">{value}</span>
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-current peer-checked:size-2"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div>
+                <Slider
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={[fatigue]}
+                  onValueChange={([value]) => setFatigue(value ?? 3)}
+                  disabled={isSaving}
+                  aria-label="Perceived fatigue from 1 to 5"
+                  className="h-7 **:data-[slot=slider-range]:bg-(--closeout-mint) **:data-[slot=slider-thumb]:size-[18px] **:data-[slot=slider-thumb]:border-(--closeout-mint) **:data-[slot=slider-thumb]:bg-(--closeout-mint) **:data-[slot=slider-thumb]:focus-visible:ring-(--closeout-mint)/45 **:data-[slot=slider-track]:bg-(--closeout-overlay)"
+                />
+                <div className="flex justify-between gap-2 text-xs text-(--closeout-muted)">
+                  <span>Fresh &amp; Ready</span>
+                  <span>Max Exhaustion</span>
+                </div>
+              </div>
+            </FieldSet>
+
+            <Field className="closeout-card gap-2 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-col gap-1">
+                  <FieldLabel
+                    htmlFor={`${id}-notes`}
+                    className="closeout-label text-[11px] font-extrabold"
+                  >
+                    Training Notes
+                  </FieldLabel>
+                  <FieldDescription
+                    id={`${id}-notes-description`}
+                    className="text-xs text-(--closeout-muted)"
+                  >
+                    Optional. Note anything worth carrying into your next
+                    workout.
+                  </FieldDescription>
+                </div>
+                <NotebookPenIcon
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-(--closeout-muted)"
+                />
+              </div>
+              <Textarea
+                id={`${id}-notes`}
+                aria-describedby={`${id}-notes-description ${id}-notes-count`}
+                value={notes}
+                onChange={(event) =>
+                  setNotes(event.target.value.slice(0, notesLimit))
+                }
+                placeholder="How did the session feel?"
+                rows={3}
+                maxLength={notesLimit}
+                disabled={isSaving}
+                className="field-sizing-fixed rounded-lg border-(--closeout-line) bg-(--closeout-elevated) p-3 text-base placeholder:text-(--closeout-muted) dark:bg-(--closeout-elevated)"
+              />
+              <p
+                id={`${id}-notes-count`}
+                className="text-xs text-(--closeout-muted) tabular-nums"
+              >
+                {notes.length.toLocaleString()} / {notesLimit.toLocaleString()}{" "}
+                characters
+              </p>
+            </Field>
+          </FieldGroup>
+
+          <footer className="mt-auto flex flex-col gap-2 pt-1">
+            {saveError && (
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="bg-(--closeout-card) text-red-300 [&_[data-slot=alert-description]]:text-red-200"
+              >
+                <TriangleAlertIcon aria-hidden="true" />
+                <AlertTitle>Save failed</AlertTitle>
+                <AlertDescription>{saveError}</AlertDescription>
+              </Alert>
+            )}
+            <Button
+              type="submit"
+              disabled={isSaving}
+              className="closeout-primary h-14 rounded-xl text-base font-extrabold"
+            >
+              {isSaving ? "Saving..." : "Save & Finish"}
+              {!isSaving && <ArrowRightIcon aria-hidden="true" />}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={exitFeedback}
+              disabled={isSaving}
+              className="h-11 rounded-xl text-(--closeout-muted) hover:bg-(--closeout-elevated) hover:text-white"
+            >
+              Discard Feedback
+            </Button>
+          </footer>
+        </form>
       </div>
-    </div>
+    </main>
   )
 }
