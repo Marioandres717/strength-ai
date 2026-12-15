@@ -18,7 +18,9 @@ test("dashboard, active set, rest timer, and workout closeout pass Axe A/AA", as
   await expectNoA11yViolations(page)
 
   await page.getByRole("button", { name: "Complete Set & Rest" }).click()
-  await expect(page.getByText("Resting")).toBeVisible()
+  await expect(
+    page.getByRole("timer", { name: "Rest time remaining" })
+  ).toBeVisible()
   await expectNoA11yViolations(page)
 
   await page.getByRole("button", { name: "Skip" }).click()

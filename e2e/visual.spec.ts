@@ -58,11 +58,21 @@ test.describe("workout states", () => {
   test("rest timer @visual", async ({ page }) => {
     await page.goto(`/session/${E2E_IDS.currentSession}`)
     await page.getByRole("button", { name: "Complete Set & Rest" }).click()
-    await expect(page.getByText("Resting")).toBeVisible()
+    await expect(
+      page.getByRole("timer", { name: "Rest time remaining" })
+    ).toHaveText("01:30")
+    await expect(
+      page.getByRole("heading", { name: "Set 1 Logged" })
+    ).toBeVisible()
+    await expect(
+      page.getByRole("heading", { name: "Upcoming Set 2" })
+    ).toBeVisible()
+    await expect(page.getByRole("button", { name: "Log Set 2" })).toBeVisible()
     await expect(page.getByText("00:00", { exact: true })).toBeVisible()
     await expect(
       page.getByText("All workouts synced.", { exact: true })
     ).toBeVisible()
+    await expect(page.getByText("Some sets are still syncing…")).toHaveCount(0)
     await expect(page).toHaveScreenshot("rest-timer.png", { fullPage: true })
   })
 })

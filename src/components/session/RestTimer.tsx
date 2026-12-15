@@ -1,3 +1,4 @@
+import { FastForward } from "lucide-react"
 import { formatWorkoutTime } from "./SessionHeader"
 import "./workoutExecution.css"
 
@@ -18,8 +19,8 @@ export function RestTimer({
     secondsTotal > 0 ? Math.min(1, secondsRemaining / secondsTotal) : 0
 
   return (
-    <div className="workout-execution flex flex-col items-center gap-3">
-      <div className="relative grid size-44 place-items-center">
+    <div className="workout-execution flex flex-col items-center gap-2">
+      <div className="relative grid size-40 place-items-center sm:size-48">
         <svg
           viewBox="0 0 176 176"
           className="absolute inset-0 size-full -rotate-90"
@@ -31,7 +32,7 @@ export function RestTimer({
             r="78"
             fill="none"
             stroke="var(--workout-line)"
-            strokeWidth="5"
+            strokeWidth="7"
           />
           <circle
             cx="88"
@@ -39,7 +40,7 @@ export function RestTimer({
             r="78"
             fill="none"
             stroke="var(--workout-mint)"
-            strokeWidth="5"
+            strokeWidth="7"
             strokeLinecap="round"
             pathLength="1"
             strokeDasharray="1"
@@ -48,14 +49,23 @@ export function RestTimer({
           />
         </svg>
         <div className="text-center">
+          <p className="workout-label flex items-center justify-center gap-1.5 text-(--workout-mint)">
+            <span
+              className="size-1.5 rounded-full bg-current"
+              aria-hidden="true"
+            />
+            Resting
+          </p>
           <p
             role="timer"
             aria-label="Rest time remaining"
-            className="font-mono text-4xl font-bold tracking-tight tabular-nums"
+            className="font-mono text-4xl leading-tight font-bold tracking-tight tabular-nums"
           >
             {formatWorkoutTime(secondsRemaining).padStart(5, "0")}
           </p>
-          <p className="workout-label">Resting</p>
+          <p className="text-xs text-zinc-400">
+            of {formatWorkoutTime(secondsTotal).padStart(5, "0")} target
+          </p>
         </div>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -68,17 +78,21 @@ export function RestTimer({
         </button>
         <button
           type="button"
+          onClick={onSkip}
+          className="workout-control min-h-12 min-w-20 gap-1.5 px-3 text-sm font-bold"
+        >
+          <FastForward
+            className="size-4 text-(--workout-mint)"
+            aria-hidden="true"
+          />
+          Skip
+        </button>
+        <button
+          type="button"
           onClick={() => onAdjust(30)}
           className="workout-control min-h-12 min-w-14 px-3 text-sm"
         >
           +30s
-        </button>
-        <button
-          type="button"
-          onClick={onSkip}
-          className="workout-control min-h-12 min-w-14 px-3 text-sm"
-        >
-          Skip
         </button>
       </div>
     </div>

@@ -76,7 +76,7 @@ export function SetDetailView({
                 {exercise.exercise.movement}
               </span>
             </div>
-            <h2 className="mt-1 text-2xl leading-tight font-extrabold tracking-tight">
+            <h2 className="mt-1 text-[1.625rem] leading-tight font-extrabold tracking-tight wrap-break-word">
               {exercise.exercise.name}
             </h2>
           </section>
@@ -140,7 +140,7 @@ export function SetDetailView({
           </div>
 
           <section
-            className="workout-form workout-card space-y-3 p-3 min-[360px]:space-y-3.5 min-[360px]:p-4"
+            className="workout-form workout-card flex min-w-0 flex-col gap-3 p-3 min-[360px]:gap-3.5 min-[360px]:p-4"
             aria-labelledby="active-set-title"
           >
             <div className="flex items-center justify-between gap-2 border-b border-(--workout-line) pb-2.5">
@@ -209,7 +209,7 @@ export function SetDetailView({
             )}
           </section>
         </div>
-        <footer className="workout-footer">
+        <footer className="workout-footer workout-footer-in-flow">
           <button
             type="submit"
             disabled={isSubmitting}

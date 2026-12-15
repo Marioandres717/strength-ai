@@ -1,9 +1,9 @@
-import { ArrowRight, Zap } from "lucide-react"
+import { ArrowRight, CircleCheck, Clock, Zap } from "lucide-react"
 import { prescriptionId } from "../../types/session"
 import type { LoggedSet, SessionExercise } from "../../stores/sessionStore"
 import { ExerciseRow } from "./ExerciseRow"
 import { RestTimer } from "./RestTimer"
-import { displayWeight } from "../../lib/weightUnits"
+import { formatWeight } from "../../lib/weightUnits"
 import type { WeightUnit } from "../../lib/weightUnits"
 import "./workoutExecution.css"
 
@@ -44,38 +44,90 @@ export function ExecutionView({
       : currentExercise
   const nextSetNumber =
     nextExercise === currentExercise ? currentSetNumber + 1 : 1
+  const currentPrescriptionId = prescriptionId(prescription.ref)
+  const currentSet = loggedSets.find(
+    (set) =>
+      set.setNumber === currentSetNumber &&
+      prescriptionId(set.prescriptionRef) === currentPrescriptionId
+  )
   const hasPendingSets = loggedSets.some((set) => set.syncStatus === "pending")
   const hasFailedSets = loggedSets.some((set) => set.syncStatus === "failed")
 
   return (
-    <main className="workout-execution flex flex-1 flex-col gap-4 pt-4">
-      <div className="workout-grid">
-        <section aria-label="Current exercise">
-          <p className="workout-label">
-            Exercise {currentExerciseIndex + 1} of {exercises.length}
-          </p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight">
-            {currentExercise.exercise.name}
-          </h2>
+    <main className="workout-execution flex flex-1 flex-col pt-4">
+      <div className="workout-grid workout-rest-grid">
+        <section aria-label="Current exercise" className="grid gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <p className="workout-label">
+              Exercise {currentExerciseIndex + 1} of {exercises.length}
+              <span className="ml-2 text-(--workout-mint)">
+                {currentExercise.exercise.movement}
+              </span>
+            </p>
+            <p className="flex items-center gap-1 rounded-full bg-(--workout-stepper) px-2 py-1 font-mono text-xs">
+              <Clock
+                className="size-3 text-(--workout-mint)"
+                aria-hidden="true"
+              />
+              Set {currentSetNumber} of {prescription.sets}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 className="min-w-0 text-[1.625rem] font-extrabold tracking-tight wrap-break-word">
+              {currentExercise.exercise.name}
+            </h2>
+            <p className="workout-label text-(--workout-mint)">Resting Phase</p>
+          </div>
+          {prescription.coachNote && (
+            <div className="workout-cue workout-rest-cue mt-1">
+              <Zap
+                className="size-4 shrink-0 text-(--workout-mint)"
+                aria-hidden="true"
+              />
+              <p className="min-w-0 text-xs leading-snug font-medium text-zinc-200">
+                <span className="workout-label block text-(--workout-mint)">
+                  Form Focus
+                </span>
+                {prescription.coachNote}
+              </p>
+            </div>
+          )}
         </section>
         <section
-          className="workout-form workout-card space-y-4 p-4"
+          className="workout-form workout-card flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:gap-4 sm:p-4"
           aria-label="Rest timer"
         >
-          <p className="workout-label">
-            Set {currentSetNumber} of {prescription.sets} logged
-          </p>
+          {nextExercise && (
+            <dl
+              aria-label="Next set targets"
+              className="grid grid-cols-3 gap-2"
+            >
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target Load</dt>
+                <dd className="text-lg font-bold tabular-nums">
+                  {formatWeight(nextExercise.prescription.loadKg, units)}
+                </dd>
+              </div>
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target Reps</dt>
+                <dd className="text-lg font-bold tabular-nums">
+                  {nextExercise.prescription.repRange}
+                </dd>
+              </div>
+              <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
+                <dt className="workout-label">Target RIR</dt>
+                <dd className="text-lg font-bold text-(--workout-mint) tabular-nums">
+                  {nextExercise.prescription.rirTarget}
+                </dd>
+              </div>
+            </dl>
+          )}
           <RestTimer
             secondsRemaining={restSecondsRemaining}
             secondsTotal={restSecondsTotal}
             onAdjust={onAdjustTimer}
             onSkip={onSkipRest}
           />
-          {nextExercise && (
-            <p className="border-t border-(--workout-line) pt-3 text-center text-xs text-zinc-300">
-              Next up: {nextExercise.exercise.name} · Set {nextSetNumber}
-            </p>
-          )}
           {(hasPendingSets || hasFailedSets) && (
             <p
               role="status"
@@ -92,43 +144,38 @@ export function ExecutionView({
             </p>
           )}
         </section>
-        <div className="workout-context flex min-w-0 flex-col gap-4">
-          {nextExercise && (
-            <dl
-              aria-label="Next set targets"
-              className="workout-card grid grid-cols-3 divide-x divide-(--workout-line) py-2 text-center"
-            >
-              <div className="px-1">
-                <dt className="workout-label">Load</dt>
-                <dd className="text-sm font-bold tabular-nums">
-                  {displayWeight(nextExercise.prescription.loadKg, units)}{" "}
-                  {units}
-                </dd>
-              </div>
-              <div className="px-1">
-                <dt className="workout-label">Reps</dt>
-                <dd className="text-sm font-bold tabular-nums">
-                  {nextExercise.prescription.repRange}
-                </dd>
-              </div>
-              <div className="px-1">
-                <dt className="workout-label">RIR</dt>
-                <dd className="text-sm font-bold tabular-nums">
-                  {nextExercise.prescription.rirTarget}
-                </dd>
-              </div>
-            </dl>
-          )}
-          {prescription.coachNote && (
-            <div className="workout-cue">
-              <Zap
-                className="size-4 shrink-0 text-(--workout-mint)"
+        <div className="workout-context flex min-w-0 flex-col gap-2 sm:gap-3">
+          {currentSet && (
+            <section className="workout-card flex items-start gap-2 px-3 py-2">
+              <CircleCheck
+                className="mt-0.5 size-5 shrink-0 text-(--workout-mint)"
                 aria-hidden="true"
               />
-              <p className="text-xs leading-relaxed font-medium text-zinc-200">
-                {prescription.coachNote}
+              <div className="min-w-0 flex-1">
+                <h3 className="workout-label">Set {currentSetNumber} Logged</h3>
+                <p className="text-sm font-bold tabular-nums">
+                  {currentSet.reps} reps @{" "}
+                  {formatWeight(currentSet.weightKg, units)} ·{" "}
+                  {currentSet.rirActual} RIR
+                </p>
+              </div>
+              <dl className="shrink-0 text-right">
+                <dt className="workout-label">Load Volume</dt>
+                <dd className="font-mono text-sm font-bold text-(--workout-mint)">
+                  {formatWeight(currentSet.weightKg * currentSet.reps, units)}
+                </dd>
+              </dl>
+            </section>
+          )}
+          {nextExercise && (
+            <section className="workout-card border-l-2 border-l-(--workout-mint) px-3 py-2.5">
+              <h3 className="workout-label">Upcoming Set {nextSetNumber}</h3>
+              <p className="text-xs text-zinc-300">
+                <strong>{nextExercise.exercise.name}</strong> ·{" "}
+                {formatWeight(nextExercise.prescription.loadKg, units)} ·{" "}
+                {nextExercise.prescription.repRange} reps
               </p>
-            </div>
+            </section>
           )}
           {upcomingExercises.length > 0 && (
             <section className="workout-card px-4 py-3">
