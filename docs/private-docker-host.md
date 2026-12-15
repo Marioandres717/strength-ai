@@ -17,6 +17,18 @@ maps `127.0.0.1:3000`, and Tailscale Serve is the only remote access path.
 The container runs migrations and the idempotent exercise seed before serving
 the app. All mutable SQLite files live under `runtime-data/`.
 
+## Deploy with one command
+
+After configuring Docker Desktop, `.env`, and Tailscale on the intended host,
+run `pnpm host:deploy` from the repository. It backs up a running deployment
+before rebuilding, waits for local health, and configures Tailscale Serve.
+The command prints the private Serve URL and, for an update, the verified backup
+filename. You can also ask Codex to run it with `$strength-ai-deploy`.
+
+If there is an existing database and its container is stopped, start the
+existing container with `docker compose start strength-ai` before updating.
+For a host handoff or restore, use the procedure below.
+
 ## Private phone access
 
 Install Tailscale on the Windows host, Mac, and phone. Enable MagicDNS and

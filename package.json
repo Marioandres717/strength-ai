@@ -36,6 +36,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:migrate": "tsx scripts/initialize.ts",
     "db:backup": "tsx scripts/backup.ts",
+    "host:deploy": "tsx scripts/deploy-private-host.ts",
     "knip": "knip",
     "validate": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test run",
     "prepare": "lefthook install --reset-hooks-path",
