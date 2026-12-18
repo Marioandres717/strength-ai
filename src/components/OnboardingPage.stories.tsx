@@ -19,7 +19,9 @@ type Play = NonNullable<Story["play"]>
 export const Default: Story = {}
 
 const selectStrength: Play = async ({ canvas, userEvent }) => {
-  await userEvent.click(canvas.getByRole("button", { name: /^Strength/ }))
+  await userEvent.click(
+    await canvas.findByRole("button", { name: /^Strength/ })
+  )
   await expect(
     canvas.getByRole("button", { name: /^Strength/ })
   ).toHaveAttribute("aria-pressed", "true")
@@ -29,7 +31,7 @@ export const GoalSelected: Story = { play: selectStrength }
 
 const completeSchedule: Play = async (context) => {
   const { canvas, userEvent } = context
-  const next = canvas.getByRole("button", { name: "Continue" })
+  const next = await canvas.findByRole("button", { name: "Continue" })
   await selectStrength(context)
   await userEvent.click(next)
   await userEvent.click(canvas.getByRole("button", { name: /^Full Gym/ }))

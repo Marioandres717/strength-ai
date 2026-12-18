@@ -14,13 +14,13 @@ export function ProgramHeader({
 }: ProgramHeaderProps) {
   return (
     <div>
-      <p className="program-label text-(--program-accent)">
+      <p className="section-label text-mint">
         Week {currentWeek} of {program.weeksTotal}
       </p>
       <h1 className="mt-1 text-3xl leading-tight font-extrabold tracking-tight">
         {program.name}
       </h1>
-      <p className="mt-1 text-sm font-medium text-(--program-muted)">
+      <p className="text-secondary-text mt-1 text-sm font-medium">
         {program.sessionsPerWeek}{" "}
         {program.sessionsPerWeek === 1 ? "day" : "days"} · {sessionLengthMin}{" "}
         min sessions

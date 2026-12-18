@@ -30,7 +30,7 @@ const upcoming = {
 }
 const meta = {
   title: "Dashboard/Pages/Dashboard",
-  parameters: { layout: "fullscreen" },
+  parameters: { layout: "fullscreen", appPath: "/" },
   component: DashboardPage,
   args: {
     data: {
@@ -84,11 +84,11 @@ export const BuildingFirstProgram: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Build a 4-Week Plan" })
+      await canvas.findByRole("button", { name: "Build a 4-Week Plan" })
     )
-    await expect(canvas.getByRole("status")).toHaveTextContent(
-      "Building your program"
-    )
+    await expect(
+      await canvas.findByRole("heading", { name: "Building your program..." })
+    ).toBeVisible()
   },
 }
 
@@ -96,7 +96,7 @@ export const FirstProgramError: Story = {
   args: NoProgram.args,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByRole("button", { name: "Build a 4-Week Plan" })
+      await canvas.findByRole("button", { name: "Build a 4-Week Plan" })
     )
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "Try again."

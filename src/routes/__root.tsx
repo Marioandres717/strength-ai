@@ -15,8 +15,6 @@ import Header from "../components/Header"
 
 import appCss from "../styles.css?url"
 
-const THEME_INIT_SCRIPT = `(function(){try{var stored=window.localStorage.getItem('theme');var mode=(stored==='light'||stored==='dark'||stored==='auto')?stored:'auto';var prefersDark=window.matchMedia('(prefers-color-scheme: dark)').matches;var resolved=mode==='auto'?(prefersDark?'dark':'light'):mode;var root=document.documentElement;root.classList.remove('light','dark');root.classList.add(resolved);if(mode==='auto'){root.removeAttribute('data-theme')}else{root.setAttribute('data-theme',mode)}root.style.colorScheme=resolved;}catch(e){}})();`
-
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -44,8 +42,8 @@ export const Route = createRootRoute({
   notFoundComponent: () => (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center">
       <h1 className="text-4xl font-bold text-white">404</h1>
-      <p className="text-[#6b7280]">{"This page doesn't exist."}</p>
-      <Link to="/" className="text-[#4fb8b2] hover:underline">
+      <p className="text-secondary-text">{"This page doesn't exist."}</p>
+      <Link to="/" className="text-mint hover:underline">
         Go home
       </Link>
     </div>
@@ -55,12 +53,11 @@ export const Route = createRootRoute({
 // Shell: pure HTML document wrapper — no router hooks allowed here
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
       </head>
-      <body className="font-sans wrap-anywhere antialiased selection:bg-[rgba(79,184,178,0.24)]">
+      <body className="selection:bg-mint/25 font-sans wrap-anywhere antialiased">
         {children}
         <TanStackDevtools
           config={{

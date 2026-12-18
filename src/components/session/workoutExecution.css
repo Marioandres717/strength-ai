@@ -1,25 +1,9 @@
-@font-face {
-  font-family: "Workout Manrope";
-  src: url("../onboarding-assets/manrope-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400 800;
-  font-display: swap;
-}
-
 .workout-execution {
-  --workout-base: #08080a;
-  --workout-card: #121215;
-  --workout-stepper: #18181c;
-  --workout-line: #27272e;
-  --workout-mint: #00e5be;
-
-  color-scheme: dark;
   color: #fafafa;
-  font-family: "Workout Manrope", var(--font-sans);
 }
 
 .workout-shell {
-  background: var(--workout-base);
+  background: var(--color-obsidian);
   min-height: 100dvh;
 }
 
@@ -51,8 +35,8 @@
 .workout-card,
 .workout-tile,
 .workout-cue {
-  border: 1px solid var(--workout-line);
-  background: var(--workout-card);
+  border: 1px solid var(--color-execution-edge);
+  background: var(--color-execution-panel);
   border-radius: 1rem;
 }
 
@@ -69,7 +53,7 @@
 }
 
 .workout-stepper {
-  background: var(--workout-stepper);
+  background: var(--color-execution-control);
 }
 
 .workout-cue {
@@ -78,7 +62,11 @@
   gap: 0.625rem;
   padding: 0.875rem;
   border-color: #00e5be4d;
-  background: linear-gradient(105deg, #00e5be1a, var(--workout-card) 74%);
+  background: linear-gradient(
+    105deg,
+    #00e5be1a,
+    var(--color-execution-panel) 74%
+  );
 }
 
 .workout-control,
@@ -93,9 +81,9 @@
 }
 
 .workout-control {
-  border: 1px solid var(--workout-line);
+  border: 1px solid var(--color-execution-edge);
   border-radius: 0.75rem;
-  background: var(--workout-stepper);
+  background: var(--color-execution-control);
   box-shadow:
     inset 0 1px #ffffff0f,
     0 4px 12px #0005;
@@ -111,11 +99,11 @@
   gap: 0.5rem;
   padding: 0.5rem 1rem;
   border-radius: 1rem;
-  background: var(--workout-mint);
+  background: var(--color-mint);
   box-shadow:
     inset 0 1px #ffffff59,
     0 0 24px -2px #00e5be59;
-  color: var(--workout-base);
+  color: var(--color-obsidian);
   font-weight: 800;
 }
 
@@ -129,7 +117,7 @@
 }
 
 .workout-execution :is(button, input):focus-visible {
-  outline: 2px solid var(--workout-mint);
+  outline: 2px solid var(--color-mint);
   outline-offset: 2px;
 }
 
@@ -153,7 +141,7 @@
   bottom: 0;
   margin-top: auto;
   padding-block: 0.75rem max(0.5rem, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--workout-base) 25%);
+  background: linear-gradient(transparent, var(--color-obsidian) 25%);
 }
 
 .workout-footer-in-flow {

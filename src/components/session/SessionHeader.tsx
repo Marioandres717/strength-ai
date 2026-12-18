@@ -24,10 +24,10 @@ export function SessionHeader({
   units,
 }: SessionHeaderProps) {
   return (
-    <header className="workout-execution border-b border-(--workout-line) pb-3">
+    <header className="workout-execution border-execution-edge border-b pb-3">
       <div className="mb-3 flex min-h-9 items-center gap-2.5">
         <span
-          className="size-2 shrink-0 rounded-full bg-(--workout-mint)"
+          className="bg-mint size-2 shrink-0 rounded-full"
           aria-hidden="true"
         />
         <h1 className="text-xs font-extrabold tracking-wider uppercase">
@@ -53,7 +53,7 @@ export function SessionHeader({
         </div>
         <div className="workout-tile px-2.5 py-2 sm:px-3">
           <dt className="workout-label">Elapsed</dt>
-          <dd className="font-mono text-(--workout-mint)">
+          <dd className="text-mint font-mono">
             {formatWorkoutTime(elapsedSeconds).padStart(5, "0")}
           </dd>
         </div>

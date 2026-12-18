@@ -69,7 +69,12 @@ export function OnDemandWorkoutLibraryPage({
               budget.
             </p>
           </div>
-          <Button asChild size="lg" className="library-generate">
+          <Button
+            asChild
+            size="lg"
+            variant="mint"
+            className="library-generate hover:bg-mint-bright"
+          >
             <Link to="/on-demand-workouts/new">
               <Sparkles aria-hidden="true" className="size-5" />
               Generate workout

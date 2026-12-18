@@ -100,7 +100,7 @@ export function PlanGenerationStatus({
         className="relative mb-8 grid size-44 place-items-center"
         aria-hidden="true"
       >
-        <div className="absolute inset-4 rounded-full bg-(--onboarding-accent)/15 blur-2xl" />
+        <div className="bg-mint/15 absolute inset-4 rounded-full blur-2xl" />
         <svg
           className="absolute inset-0 size-full -rotate-90 motion-safe:animate-spin"
           style={{ animationDuration: "2.4s" }}
@@ -111,7 +111,7 @@ export function PlanGenerationStatus({
             cy="80"
             r="70"
             fill="none"
-            stroke="var(--onboarding-border)"
+            stroke="var(--color-edge)"
             strokeWidth="6"
           />
           <circle
@@ -119,13 +119,13 @@ export function PlanGenerationStatus({
             cy="80"
             r="70"
             fill="none"
-            stroke="var(--onboarding-accent)"
+            stroke="var(--color-mint)"
             strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray="280 440"
           />
         </svg>
-        <span className="z-0 grid size-16 place-items-center rounded-2xl border border-(--onboarding-accent)/40 bg-(--onboarding-selected) text-(--onboarding-accent)">
+        <span className="border-mint/40 bg-selected text-mint z-0 grid size-16 place-items-center rounded-2xl border">
           <Sparkles className="size-8" />
         </span>
       </div>
@@ -137,7 +137,7 @@ export function PlanGenerationStatus({
       >
         Building your program...
       </h1>
-      <p className="mb-8 text-center text-sm/5 text-(--onboarding-muted)">
+      <p className="text-secondary-text mb-8 text-center text-sm/5">
         Optimizing volume, intensity, and progression
       </p>
       {completedCount !== undefined && (
@@ -154,7 +154,7 @@ export function PlanGenerationStatus({
               >
                 <span
                   aria-hidden="true"
-                  className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${done ? "border-(--onboarding-accent) text-(--onboarding-accent)" : active ? "border-(--onboarding-accent) motion-safe:animate-pulse" : "border-(--onboarding-border-strong)"}`}
+                  className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${done ? "border-mint text-mint" : active ? "border-mint motion-safe:animate-pulse" : "border-edge-strong"}`}
                 >
                   {done && <Check className="size-3" />}
                 </span>

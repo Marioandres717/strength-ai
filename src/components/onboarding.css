@@ -1,28 +1,7 @@
-@font-face {
-  font-family: "Onboarding Manrope";
-  src: url("./onboarding-assets/manrope-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400 800;
-  font-display: swap;
-}
-
 .onboarding,
 .training-choice {
-  --onboarding-canvas: #08080a;
-  --onboarding-surface: #0e0f12;
-  --onboarding-elevated: #14161b;
-  --onboarding-selected: #08211d;
-  --onboarding-border: #1e2229;
-  --onboarding-border-strong: #2d3440;
-  --onboarding-text: #e5e1e4;
-  --onboarding-muted: #9ea8b6;
-  --onboarding-mint: #6fffdb;
-  --onboarding-accent: #00e5be;
-  --onboarding-on-accent: #002019;
-  background: var(--onboarding-canvas);
-  color: var(--onboarding-text);
-  color-scheme: dark;
-  font-family: "Onboarding Manrope", ui-sans-serif, system-ui, sans-serif;
+  background: var(--color-obsidian);
+  color: var(--color-body-text);
 }
 
 .onboarding-column {
@@ -50,13 +29,13 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  color: var(--onboarding-muted);
+  color: var(--color-secondary-text);
 }
 
 .onboarding-nav:hover,
 .onboarding-skip:hover {
-  background: var(--onboarding-elevated);
-  color: var(--onboarding-text);
+  background: var(--color-elevated);
+  color: var(--color-body-text);
 }
 
 .onboarding-progress {
@@ -64,32 +43,32 @@
   width: min(100%, 160px);
   height: 6px;
   overflow: hidden;
-  border: 1px solid var(--onboarding-border);
+  border: 1px solid var(--color-edge);
   border-radius: 999px;
-  background: var(--onboarding-elevated);
+  background: var(--color-elevated);
 }
 
 .onboarding-progress::-webkit-progress-bar {
-  background: var(--onboarding-elevated);
+  background: var(--color-elevated);
 }
 
 .onboarding-progress::-webkit-progress-value {
   border-radius: 999px;
-  background: var(--onboarding-accent);
+  background: var(--color-mint);
 }
 
 .onboarding-progress::-moz-progress-bar {
   border-radius: 999px;
-  background: var(--onboarding-accent);
+  background: var(--color-mint);
 }
 
 .onboarding-choice,
 .onboarding-notes,
 .onboarding-status {
-  border: 1px solid var(--onboarding-border);
+  border: 1px solid var(--color-edge);
   border-radius: 12px;
-  background: var(--onboarding-surface);
-  color: var(--onboarding-text);
+  background: var(--color-panel);
+  color: var(--color-body-text);
   box-shadow: inset 0 1px rgb(255 255 255 / 5%);
 }
 
@@ -101,12 +80,12 @@
 }
 
 .onboarding-choice:hover {
-  border-color: var(--onboarding-border-strong);
+  border-color: var(--color-edge-strong);
 }
 
 .onboarding-choice[aria-pressed="true"] {
-  border-color: var(--onboarding-accent);
-  background: var(--onboarding-selected);
+  border-color: var(--color-mint);
+  background: var(--color-selected);
   box-shadow:
     inset 0 1px rgb(0 229 190 / 20%),
     0 0 24px -4px rgb(0 229 190 / 16%);
@@ -115,13 +94,13 @@
 .onboarding-choice-icon,
 .onboarding-detail,
 .onboarding-popular {
-  background: var(--onboarding-elevated);
-  border-color: var(--onboarding-border);
-  color: var(--onboarding-muted);
+  background: var(--color-elevated);
+  border-color: var(--color-edge);
+  color: var(--color-secondary-text);
 }
 
 .onboarding-chip-unit {
-  color: var(--onboarding-muted);
+  color: var(--color-secondary-text);
 }
 
 .onboarding-choice[aria-pressed="true"]
@@ -131,13 +110,13 @@
     .onboarding-chip-value,
     .onboarding-chip-unit
   ) {
-  color: var(--onboarding-mint);
-  border-color: var(--onboarding-border-strong);
+  color: var(--color-mint-bright);
+  border-color: var(--color-edge-strong);
 }
 
 .onboarding-choice[aria-pressed="true"] .onboarding-popular {
-  background: var(--onboarding-accent);
-  color: var(--onboarding-on-accent);
+  background: var(--color-mint);
+  color: var(--color-on-mint);
 }
 
 .onboarding-notes {
@@ -148,22 +127,20 @@
 }
 
 .onboarding-notes::placeholder {
-  color: var(--onboarding-muted);
+  color: var(--color-secondary-text);
 }
 
 .onboarding-skip {
   min-height: 48px;
-  border: 1px solid var(--onboarding-border);
+  border: 1px solid var(--color-edge);
   border-radius: 12px;
-  color: var(--onboarding-muted);
+  color: var(--color-secondary-text);
 }
 
 .onboarding-primary {
   width: 100%;
   height: 56px;
   border-radius: 16px;
-  background: var(--onboarding-accent);
-  color: var(--onboarding-on-accent);
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -173,7 +150,7 @@
 }
 
 .onboarding-primary:enabled:hover {
-  background: var(--onboarding-accent);
+  background: var(--color-mint);
   filter: brightness(1.08);
 }
 
@@ -186,7 +163,7 @@
 
 .onboarding :is(button, textarea):focus-visible,
 .training-choice-action:focus-visible {
-  outline: 2px solid var(--onboarding-mint);
+  outline: 2px solid var(--color-mint-bright);
   outline-offset: 3px;
 }
 
@@ -198,10 +175,10 @@
   width: 100%;
   min-height: 48px;
   padding: 1.25rem;
-  border: 1px solid var(--onboarding-border-strong);
+  border: 1px solid var(--color-edge-strong);
   border-radius: 12px;
-  background: var(--onboarding-elevated);
-  color: var(--onboarding-text);
+  background: var(--color-elevated);
+  color: var(--color-body-text);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.3;
@@ -211,11 +188,11 @@
 }
 
 .training-choice-action:hover {
-  border-color: var(--onboarding-accent);
+  border-color: var(--color-mint);
 }
 
 .training-choice-description {
-  color: var(--onboarding-muted);
+  color: var(--color-secondary-text);
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.45;
@@ -224,8 +201,8 @@
 .training-choice-primary,
 .training-choice-primary:hover {
   border-color: transparent;
-  background: var(--onboarding-accent);
-  color: var(--onboarding-on-accent);
+  background: var(--color-mint);
+  color: var(--color-on-mint);
 }
 
 .training-choice-primary:hover {
@@ -247,6 +224,6 @@
 }
 
 .onboarding-status[data-done="true"] {
-  background: var(--onboarding-selected);
-  border-color: color-mix(in srgb, var(--onboarding-accent) 50%, transparent);
+  background: var(--color-selected);
+  border-color: color-mix(in srgb, var(--color-mint) 50%, transparent);
 }

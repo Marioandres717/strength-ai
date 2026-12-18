@@ -39,7 +39,7 @@ export function WorkoutMetrics({
       className={cn(
         "grid",
         compact
-          ? "grid-cols-4 divide-x divide-(--closeout-line) rounded-xl bg-(--closeout-elevated) py-3"
+          ? "bg-elevated grid-cols-4 divide-x divide-(--color-edge-panel) rounded-xl py-3"
           : "grid-cols-2 gap-2.5"
       )}
     >
@@ -50,10 +50,10 @@ export function WorkoutMetrics({
             "min-w-0",
             compact
               ? "px-1 text-center"
-              : "closeout-card bg-(--closeout-elevated) px-3.5 py-3"
+              : "closeout-card bg-elevated px-3.5 py-3"
           )}
         >
-          <dt className={cn("closeout-label", compact && "tracking-normal")}>
+          <dt className={cn("section-label", compact && "tracking-normal")}>
             {label}
           </dt>
           <dd
@@ -65,7 +65,7 @@ export function WorkoutMetrics({
             {value}
             {unit && " "}
             {unit && (
-              <span className="ml-1 text-[10px] font-bold text-(--closeout-muted) uppercase">
+              <span className="text-secondary-text ml-1 text-[10px] font-bold uppercase">
                 {unit}
               </span>
             )}

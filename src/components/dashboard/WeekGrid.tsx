@@ -49,10 +49,10 @@ export function WeekGrid({
             key={session.template.id}
             data-testid={`week-grid-cell-${status}`}
             data-status={status}
-            className="program-card group min-w-0 p-3.5 data-[status=next]:border-(--program-accent)/60 data-[status=next]:shadow-[0_0_16px_#00e5be18]"
+            className="program-card group data-[status=next]:border-mint/60 min-w-0 p-3.5 data-[status=next]:shadow-[0_0_16px_#00e5be18]"
           >
             <div className="flex items-start gap-2">
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-(--program-raised) text-(--program-muted) group-data-[status=completed]:bg-(--program-active) group-data-[status=completed]:text-(--program-accent) group-data-[status=next]:text-(--program-accent)">
+              <span className="bg-overlay text-secondary-text group-data-[status=completed]:bg-selected group-data-[status=completed]:text-mint group-data-[status=next]:text-mint mt-0.5 grid size-5 shrink-0 place-items-center rounded-full">
                 <Icon
                   aria-hidden="true"
                   className="size-3 group-data-[status=next]:fill-current"
@@ -62,17 +62,17 @@ export function WeekGrid({
                 <h3 className="text-sm font-extrabold">
                   {session.template.dayLabel}
                 </h3>
-                <p className="text-xs text-(--program-muted)">
+                <p className="text-secondary-text text-xs">
                   {FOCUS_LABELS[session.template.focus] ??
                     session.template.focus}
                 </p>
               </div>
-              <span className="program-label rounded border border-(--program-line) bg-(--program-surface) px-1.5 py-0.5 group-data-[status=completed]:bg-(--program-active) group-data-[status=completed]:text-(--program-accent) group-data-[status=next]:bg-(--program-active) group-data-[status=next]:text-(--program-accent)">
+              <span className="section-label border-edge-panel bg-panel group-data-[status=completed]:bg-selected group-data-[status=completed]:text-mint group-data-[status=next]:bg-selected group-data-[status=next]:text-mint rounded border px-1.5 py-0.5">
                 {label}
               </span>
             </div>
             {exercises.length > 0 && (
-              <div className="mt-2.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-(--program-line) pt-2.5 text-xs text-(--program-muted)">
+              <div className="border-edge-panel text-secondary-text mt-2.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t pt-2.5 text-xs">
                 <span className="flex min-w-0 items-start gap-1.5">
                   <Dumbbell aria-hidden="true" className="size-3.5 shrink-0" />
                   {exercises.map(({ exercise }) => exercise.name).join(" & ")}

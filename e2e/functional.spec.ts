@@ -264,6 +264,11 @@ test.describe("mobile workout", () => {
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByText("All sessions done!")).toBeVisible()
 
+    // Feedback saves locally before its outbox command reaches the server.
+    await expect
+      .poll(() => findCurrentWorkout(e2eDb.db)[0]?.fatigueRating)
+      .toBe(4)
+
     const workouts = findCurrentWorkout(e2eDb.db)
     expect(workouts).toHaveLength(1)
     expect(workouts[0]?.completedAt).not.toBeNull()
