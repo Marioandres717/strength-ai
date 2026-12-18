@@ -1,3 +1,4 @@
+import { ProgramDisclosure } from "./dashboard/ProgramDisclosure"
 import {
   ArrowLeft,
   CalendarDays,
@@ -29,11 +30,11 @@ export function PlanPage({ data }: PlanPageProps) {
   return (
     <main className="program-page">
       <div className="program-column grid gap-5">
-        <header className="flex items-center gap-3 border-b border-(--program-line) pb-3">
+        <header className="border-edge-panel flex items-center gap-3 border-b pb-3">
           <a
             href="/"
             aria-label="Back to Today"
-            className="program-card grid size-11 shrink-0 place-items-center hover:border-(--program-accent)/50"
+            className="program-card hover:border-mint/50 grid size-11 shrink-0 place-items-center"
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
           </a>
@@ -48,58 +49,42 @@ export function PlanPage({ data }: PlanPageProps) {
           </h1>
           <ul
             aria-label="Program overview"
-            className="mt-3 flex flex-wrap gap-1.5 text-xs font-semibold text-(--program-muted)"
+            className="text-secondary-text mt-3 flex flex-wrap gap-1.5 text-xs font-semibold"
           >
             <li className="program-card inline-flex items-center gap-1.5 px-2.5 py-1.5">
-              <CalendarDays
-                aria-hidden="true"
-                className="size-3.5 text-(--program-accent)"
-              />
+              <CalendarDays aria-hidden="true" className="text-mint size-3.5" />
               Week {currentWeek} of {program.weeksTotal}
             </li>
             <li className="program-card inline-flex items-center gap-1.5 px-2.5 py-1.5">
-              <Dumbbell
-                aria-hidden="true"
-                className="size-3.5 text-(--program-accent)"
-              />
+              <Dumbbell aria-hidden="true" className="text-mint size-3.5" />
               {program.sessionsPerWeek}{" "}
               {program.sessionsPerWeek === 1 ? "session" : "sessions"} / week
             </li>
             <li className="program-card inline-flex items-center gap-1.5 px-2.5 py-1.5">
-              <Clock3
-                aria-hidden="true"
-                className="size-3.5 text-(--program-accent)"
-              />
-              ~{profile.sessionLengthMin} min
+              <Clock3 aria-hidden="true" className="text-mint size-3.5" />~
+              {profile.sessionLengthMin} min
             </li>
           </ul>
         </div>
 
-        <details
+        <ProgramDisclosure
+          label="AI Program Rationale"
+          icon={Sparkles}
           data-testid="plan-rationale"
           open
-          className="program-card program-rationale group"
+          accented
+          className="program-rationale"
         >
-          <summary className="program-label flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-xl px-4 py-3 text-(--program-accent)">
-            <span className="grid size-7 place-items-center rounded-lg bg-(--program-accent)/15">
-              <Sparkles aria-hidden="true" className="size-4" />
-            </span>
-            AI Program Rationale
-            <ChevronDown
-              aria-hidden="true"
-              className="ml-auto size-4 group-open:rotate-180"
-            />
-          </summary>
-          <p className="px-4 pb-4 text-sm leading-relaxed text-(--program-muted)">
+          <p className="text-secondary-text px-4 pb-4 text-sm leading-relaxed">
             {program.aiRationale}
           </p>
-        </details>
+        </ProgramDisclosure>
 
         <Tabs defaultValue={String(currentWeek)} className="gap-3">
-          <h2 className="program-label">Training Timeline</h2>
+          <h2 className="section-label">Training Timeline</h2>
           <TabsList
             aria-label="Program week"
-            className="flex min-h-14 w-full justify-start gap-1.5 overflow-x-auto rounded-xl bg-(--program-surface) p-1.5"
+            className="bg-panel flex min-h-14 w-full justify-start gap-1.5 overflow-x-auto rounded-xl p-1.5"
           >
             {weeks.map((week) => (
               <TabsTrigger
@@ -107,7 +92,7 @@ export function PlanPage({ data }: PlanPageProps) {
                 value={String(week)}
                 aria-label={`Week ${week}`}
                 aria-current={week === currentWeek ? "true" : undefined}
-                className="flex h-11 min-w-13 flex-col gap-0 rounded-lg bg-(--program-card) text-(--program-muted) hover:text-white data-[state=active]:border-transparent data-[state=active]:bg-(--program-accent) data-[state=active]:font-extrabold data-[state=active]:text-(--program-ink)"
+                className="bg-elevated text-secondary-text data-[state=active]:bg-mint data-[state=active]:text-on-mint flex h-11 min-w-13 flex-col gap-0 rounded-lg hover:text-white data-[state=active]:border-transparent data-[state=active]:font-extrabold"
               >
                 W{week}
                 {week === currentWeek && (
@@ -135,7 +120,7 @@ export function PlanPage({ data }: PlanPageProps) {
                   </h2>
                   {sessions.length > 0 ? (
                     <>
-                      <p className="mb-3 text-sm text-(--program-muted)">
+                      <p className="text-secondary-text mb-3 text-sm">
                         {sessions.length}{" "}
                         {sessions.length === 1 ? "session" : "sessions"} ·{" "}
                         {weekFocus(sessions)} focus
@@ -153,7 +138,7 @@ export function PlanPage({ data }: PlanPageProps) {
                       </ul>
                     </>
                   ) : (
-                    <p className="program-card mt-3 p-4 text-sm text-(--program-muted)">
+                    <p className="program-card text-secondary-text mt-3 p-4 text-sm">
                       No sessions are scheduled for this week.
                     </p>
                   )}
@@ -185,29 +170,29 @@ function SessionCard({
     <article className="program-card grid gap-3 p-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="program-label text-(--program-accent)">
+          <p className="section-label text-mint">
             {FOCUS_LABELS[template.focus] ?? template.focus}
           </p>
           <h3 className="mt-1 text-base font-extrabold">{template.dayLabel}</h3>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--program-raised) px-2.5 py-1 text-xs font-bold text-(--program-muted)">
+        <span className="bg-overlay text-secondary-text inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold">
           <Clock3 aria-hidden="true" className="size-3.5" />~{sessionLengthMin}{" "}
           min
         </span>
       </header>
       {visibleExercises.length > 0 && (
-        <ul className="divide-y divide-(--program-line) rounded-lg border border-(--program-line) bg-(--program-surface)">
+        <ul className="border-edge-panel bg-panel divide-y divide-(--color-edge-panel) rounded-lg border">
           {visibleExercises.map(({ exercise, planned }) => (
             <li key={planned.id} className="grid gap-1 px-3 py-2.5">
               <h4 className="text-sm font-bold">{exercise.name}</h4>
               {expanded ? (
                 <>
-                  <p className="text-xs text-(--program-muted)">
+                  <p className="text-secondary-text text-xs">
                     {planned.sets} × {planned.repRange} ·{" "}
                     {formatWeight(planned.loadKg, units)} · {planned.rirTarget}{" "}
                     RIR
                   </p>
-                  <p className="text-xs text-(--program-muted)">
+                  <p className="text-secondary-text text-xs">
                     Rest {formatRest(planned.restSeconds)}
                   </p>
                   {planned.coachNote && (
@@ -215,17 +200,17 @@ function SessionCard({
                       data-testid={`coach-note-${planned.id}`}
                       className="mt-1"
                     >
-                      <summary className="cursor-pointer text-sm font-semibold text-(--program-accent)">
+                      <summary className="text-mint cursor-pointer text-sm font-semibold">
                         Coach note
                       </summary>
-                      <p className="mt-2 text-sm leading-relaxed text-(--program-muted)">
+                      <p className="text-secondary-text mt-2 text-sm leading-relaxed">
                         {planned.coachNote}
                       </p>
                     </details>
                   )}
                 </>
               ) : (
-                <p className="font-mono text-xs text-(--program-muted) tabular-nums">
+                <p className="text-secondary-text font-mono text-xs tabular-nums">
                   {planned.sets} × {planned.repRange} @{" "}
                   {formatWeight(planned.loadKg, units)}
                 </p>
@@ -235,7 +220,7 @@ function SessionCard({
         </ul>
       )}
       {remaining > 0 && (
-        <p className="text-xs text-(--program-muted)">+{remaining} more</p>
+        <p className="text-secondary-text text-xs">+{remaining} more</p>
       )}
       {exercises.length > 0 && (
         <Button

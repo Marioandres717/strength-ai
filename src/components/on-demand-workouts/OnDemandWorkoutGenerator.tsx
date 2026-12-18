@@ -1,12 +1,10 @@
 import { useRef, useState } from "react"
 import type { FormEvent, ReactNode } from "react"
-import { Link } from "@tanstack/react-router"
 import {
   ArrowRight,
   Bed,
   Bolt,
   Check,
-  ChevronLeft,
   Dumbbell,
   Plus,
   Sparkles,
@@ -28,6 +26,7 @@ import {
 } from "../ui/field"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
+import { WorkoutEditorHeader } from "./WorkoutEditorHeader"
 import "./onDemandWorkoutGenerator.css"
 
 const equipmentKeys = [
@@ -144,31 +143,18 @@ export function OnDemandWorkoutGenerator({
 
   return (
     <div className="workout-generator">
-      <header className="generator-header">
-        <div className="generator-width flex items-center gap-3 py-3">
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className="generator-option size-11"
-          >
-            <Link to="/on-demand-workouts" aria-label="Back to workout library">
-              <ChevronLeft aria-hidden="true" />
-            </Link>
-          </Button>
-          <div>
-            <p className="generator-label">Strength AI</p>
-            <h1 className="text-[22px] leading-7 font-extrabold tracking-tight">
-              {regenerateFromId ? "Regenerate workout" : "AI Workout Generator"}
-            </h1>
-          </div>
-        </div>
-      </header>
+      <WorkoutEditorHeader
+        screen="generator"
+        title={regenerateFromId ? "Regenerate workout" : "AI Workout Generator"}
+      />
       <main className="generator-width flex flex-col gap-5 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <form className="flex flex-col gap-5" onSubmit={submit}>
           <FieldGroup className="generator-panel gap-3">
             <Field className="gap-2">
-              <FieldLabel htmlFor="workout-prompt" className="generator-label">
+              <FieldLabel
+                htmlFor="workout-prompt"
+                className="section-label leading-3.5"
+              >
                 <Target
                   className="generator-mint size-4 shrink-0"
                   aria-hidden="true"
@@ -207,7 +193,7 @@ export function OnDemandWorkoutGenerator({
               aria-label="Quick presets"
               className="flex flex-col gap-1"
             >
-              <p className="generator-label">Quick presets</p>
+              <p className="section-label leading-3.5">Quick presets</p>
               <div className="flex flex-wrap gap-1.5">
                 {presets.map(
                   ({
@@ -239,7 +225,10 @@ export function OnDemandWorkoutGenerator({
           <FieldGroup className="generator-panel gap-5">
             <Field className="gap-2">
               <div className="flex items-center justify-between gap-3">
-                <FieldLabel htmlFor="workout-time" className="generator-label">
+                <FieldLabel
+                  htmlFor="workout-time"
+                  className="section-label leading-3.5"
+                >
                   Minutes available
                 </FieldLabel>
                 <Input
@@ -273,7 +262,9 @@ export function OnDemandWorkoutGenerator({
               </div>
             </Field>
             <FieldSet className="gap-2">
-              <FieldLegend className="generator-label">Focus</FieldLegend>
+              <FieldLegend className="section-label leading-3.5">
+                Focus
+              </FieldLegend>
               <div className="grid grid-cols-2 gap-2">
                 {focuses.map(({ value, label }) => (
                   <label key={value} className="generator-choice">
@@ -294,7 +285,9 @@ export function OnDemandWorkoutGenerator({
               </div>
             </FieldSet>
             <FieldSet className="gap-2">
-              <FieldLegend className="generator-label">Experience</FieldLegend>
+              <FieldLegend className="section-label leading-3.5">
+                Experience
+              </FieldLegend>
               <div className="generator-segment grid grid-cols-3 gap-1">
                 {experiences.map(({ value, label }) => (
                   <label
@@ -317,7 +310,7 @@ export function OnDemandWorkoutGenerator({
               className="gap-2"
               aria-describedby="generator-equipment-description"
             >
-              <FieldLegend className="generator-label">
+              <FieldLegend className="section-label leading-3.5">
                 Available equipment
               </FieldLegend>
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
@@ -356,7 +349,10 @@ export function OnDemandWorkoutGenerator({
             </FieldSet>
             <div className="grid grid-cols-2 gap-3">
               <Field className="gap-2">
-                <FieldLabel htmlFor="workout-units" className="generator-label">
+                <FieldLabel
+                  htmlFor="workout-units"
+                  className="section-label leading-3.5"
+                >
                   Display units
                 </FieldLabel>
                 <select
@@ -374,7 +370,7 @@ export function OnDemandWorkoutGenerator({
               <Field className="gap-2">
                 <FieldLabel
                   htmlFor="workout-energy"
-                  className="generator-label"
+                  className="section-label leading-3.5"
                 >
                   Energy (optional, 1–5)
                 </FieldLabel>
@@ -392,7 +388,7 @@ export function OnDemandWorkoutGenerator({
             <Field className="gap-2">
               <FieldLabel
                 htmlFor="workout-soreness"
-                className="generator-label"
+                className="section-label leading-3.5"
               >
                 Soreness / movements to avoid
               </FieldLabel>
@@ -406,7 +402,10 @@ export function OnDemandWorkoutGenerator({
             </Field>
             {regenerateFromId && (
               <Field className="gap-2">
-                <FieldLabel htmlFor="workout-tweak" className="generator-label">
+                <FieldLabel
+                  htmlFor="workout-tweak"
+                  className="section-label leading-3.5"
+                >
                   What should change?
                 </FieldLabel>
                 <Textarea
@@ -430,7 +429,8 @@ export function OnDemandWorkoutGenerator({
             <Button
               type="submit"
               disabled={busy || checking || !prompt.trim()}
-              className="generator-action min-h-14 w-full text-lg font-extrabold"
+              variant="mint"
+              className="generator-action hover:bg-mint-bright min-h-14 w-full rounded-xl text-lg font-extrabold"
             >
               <Sparkles aria-hidden="true" />
               {busy ? "Generating workout…" : "Generate workout"}

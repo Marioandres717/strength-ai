@@ -93,21 +93,19 @@ export function FeedbackPage({
             onClick={exitFeedback}
             disabled={isSaving}
             aria-label="Dismiss feedback"
-            className="size-11 rounded-xl bg-(--closeout-elevated) text-white hover:bg-(--closeout-overlay)"
+            className="bg-elevated hover:bg-overlay size-11 rounded-xl text-white"
           >
             <XIcon aria-hidden="true" />
           </Button>
           <div className="text-center">
-            <p className="closeout-label text-(--closeout-mint)">
-              Workout Logged
-            </p>
+            <p className="section-label text-mint">Workout Logged</p>
             <h1 className="text-[22px] leading-tight font-extrabold tracking-tight">
               Session Feedback
             </h1>
           </div>
         </header>
 
-        <div className="relative isolate flex min-h-28 items-end overflow-hidden rounded-xl bg-(--closeout-card) px-4 py-3">
+        <div className="bg-panel relative isolate flex min-h-28 items-end overflow-hidden rounded-xl px-4 py-3">
           <img
             src={sessionContext}
             alt=""
@@ -115,7 +113,7 @@ export function FeedbackPage({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-t from-(--closeout-card) via-(--closeout-card)/70 to-transparent"
+            className="from-panel via-panel/70 pointer-events-none absolute inset-0 -z-10 bg-linear-to-t to-transparent"
           />
           <div className="flex w-full items-end justify-between gap-3">
             <p className="min-w-0 text-lg leading-tight font-extrabold wrap-break-word">
@@ -123,7 +121,7 @@ export function FeedbackPage({
             </p>
             <DumbbellIcon
               aria-hidden="true"
-              className="size-8 shrink-0 rounded-full bg-(--closeout-overlay) p-2 text-(--closeout-mint)"
+              className="bg-overlay text-mint size-8 shrink-0 rounded-full p-2"
             />
           </div>
         </div>
@@ -132,7 +130,7 @@ export function FeedbackPage({
           <WorkoutMetrics telemetry={telemetry} units={units} compact />
         </div>
         {pendingSync && (
-          <p role="status" className="mt-4 text-xs text-(--closeout-muted)">
+          <p role="status" className="text-secondary-text mt-4 text-xs">
             Saved on this device; sync pending. Program results will be
             available after sync.
           </p>
@@ -150,13 +148,13 @@ export function FeedbackPage({
               <FieldLegend className="sr-only">Perceived fatigue</FieldLegend>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p
-                  className="closeout-label flex items-center gap-1.5"
+                  className="section-label flex items-center gap-1.5"
                   aria-hidden="true"
                 >
-                  <ZapIcon className="size-4 text-(--closeout-mint)" />
+                  <ZapIcon className="text-mint size-4" />
                   Perceived Fatigue
                 </p>
-                <p className="flex flex-wrap items-center gap-x-1.5 rounded-full bg-(--closeout-active) px-2.5 py-1 text-xs font-bold text-(--closeout-mint)">
+                <p className="bg-selected text-mint flex flex-wrap items-center gap-x-1.5 rounded-full px-2.5 py-1 text-xs font-bold">
                   <span className="tabular-nums">{fatigue} / 5</span>
                   <span aria-hidden="true">·</span>
                   <span>{fatigueLabel}</span>
@@ -166,7 +164,7 @@ export function FeedbackPage({
                 {fatigueOptions.map(({ value, label }) => (
                   <label
                     key={value}
-                    className="relative grid h-12 cursor-pointer content-center justify-items-center gap-1 rounded-lg border border-transparent bg-(--closeout-overlay) text-xs font-bold text-(--closeout-muted) tabular-nums has-checked:border-(--closeout-mint)/60 has-checked:bg-(--closeout-active) has-checked:text-(--closeout-mint) has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--closeout-mint)"
+                    className="bg-overlay text-secondary-text has-checked:border-mint/60 has-checked:bg-selected has-checked:text-mint has-focus-visible:outline-mint relative grid h-12 cursor-pointer content-center justify-items-center gap-1 rounded-lg border border-transparent text-xs font-bold tabular-nums has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
                   >
                     <input
                       type="radio"
@@ -194,9 +192,9 @@ export function FeedbackPage({
                   onValueChange={([value]) => setFatigue(value ?? 3)}
                   disabled={isSaving}
                   aria-label="Perceived fatigue from 1 to 5"
-                  className="h-7 **:data-[slot=slider-range]:bg-(--closeout-mint) **:data-[slot=slider-thumb]:size-[18px] **:data-[slot=slider-thumb]:border-(--closeout-mint) **:data-[slot=slider-thumb]:bg-(--closeout-mint) **:data-[slot=slider-thumb]:focus-visible:ring-(--closeout-mint)/45 **:data-[slot=slider-track]:bg-(--closeout-overlay)"
+                  className="**:data-[slot=slider-range]:bg-mint **:data-[slot=slider-thumb]:border-mint **:data-[slot=slider-thumb]:bg-mint **:data-[slot=slider-thumb]:focus-visible:ring-mint/45 **:data-[slot=slider-track]:bg-overlay h-7 **:data-[slot=slider-thumb]:size-[18px]"
                 />
-                <div className="flex justify-between gap-2 text-xs text-(--closeout-muted)">
+                <div className="text-secondary-text flex justify-between gap-2 text-xs">
                   <span>Fresh &amp; Ready</span>
                   <span>Max Exhaustion</span>
                 </div>
@@ -208,13 +206,13 @@ export function FeedbackPage({
                 <div className="flex flex-col gap-1">
                   <FieldLabel
                     htmlFor={`${id}-notes`}
-                    className="closeout-label text-[11px] font-extrabold"
+                    className="section-label text-[11px] font-extrabold"
                   >
                     Training Notes
                   </FieldLabel>
                   <FieldDescription
                     id={`${id}-notes-description`}
-                    className="text-xs text-(--closeout-muted)"
+                    className="text-secondary-text text-xs"
                   >
                     Optional. Note anything worth carrying into your next
                     workout.
@@ -222,7 +220,7 @@ export function FeedbackPage({
                 </div>
                 <NotebookPenIcon
                   aria-hidden="true"
-                  className="size-5 shrink-0 text-(--closeout-muted)"
+                  className="text-secondary-text size-5 shrink-0"
                 />
               </div>
               <Textarea
@@ -236,11 +234,11 @@ export function FeedbackPage({
                 rows={3}
                 maxLength={notesLimit}
                 disabled={isSaving}
-                className="field-sizing-fixed rounded-lg border-(--closeout-line) bg-(--closeout-elevated) p-3 text-base placeholder:text-(--closeout-muted) dark:bg-(--closeout-elevated)"
+                className="border-edge-panel bg-elevated placeholder:text-secondary-text dark:bg-elevated field-sizing-fixed rounded-lg p-3 text-base"
               />
               <p
                 id={`${id}-notes-count`}
-                className="text-xs text-(--closeout-muted) tabular-nums"
+                className="text-secondary-text text-xs tabular-nums"
               >
                 {notes.length.toLocaleString()} / {notesLimit.toLocaleString()}{" "}
                 characters
@@ -253,7 +251,7 @@ export function FeedbackPage({
               <Alert
                 variant="destructive"
                 role="alert"
-                className="bg-(--closeout-card) text-red-300 [&_[data-slot=alert-description]]:text-red-200"
+                className="bg-panel text-red-300 [&_[data-slot=alert-description]]:text-red-200"
               >
                 <TriangleAlertIcon aria-hidden="true" />
                 <AlertTitle>Save failed</AlertTitle>
@@ -263,7 +261,8 @@ export function FeedbackPage({
             <Button
               type="submit"
               disabled={isSaving}
-              className="closeout-primary h-14 rounded-xl text-base font-extrabold"
+              variant="mint"
+              className="h-14 rounded-xl text-base font-extrabold"
             >
               {isSaving ? "Saving..." : "Save & Finish"}
               {!isSaving && <ArrowRightIcon aria-hidden="true" />}
@@ -273,7 +272,7 @@ export function FeedbackPage({
               variant="ghost"
               onClick={exitFeedback}
               disabled={isSaving}
-              className="h-11 rounded-xl text-(--closeout-muted) hover:bg-(--closeout-elevated) hover:text-white"
+              className="text-secondary-text hover:bg-elevated h-11 rounded-xl hover:text-white"
             >
               Discard Feedback
             </Button>

@@ -2,7 +2,6 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowRightLeft,
   BatteryMedium,
@@ -23,6 +22,7 @@ import type { OnDemandWorkoutPreview } from "../../types/on-demand-workout"
 import type { ExerciseInfo, SessionExercise } from "../../types/session"
 import { prescriptionId } from "../../types/session"
 import { formatWeight } from "../../lib/weightUnits"
+import { WorkoutEditorHeader } from "./WorkoutEditorHeader"
 import "./onDemandWorkoutPreview.css"
 
 const focusLabels = {
@@ -60,25 +60,7 @@ export function OnDemandWorkoutPreviewView({
 
   return (
     <div className="workout-preview">
-      <header className="workout-preview-header">
-        <div className="workout-preview-width flex items-center gap-3">
-          <Button
-            asChild
-            variant="secondary"
-            className="preview-secondary size-11"
-          >
-            <Link to="/on-demand-workouts" aria-label="Workout Library">
-              <ArrowLeft aria-hidden="true" />
-            </Link>
-          </Button>
-          <div>
-            <p className="preview-label">Strength AI</p>
-            <p className="text-[22px] leading-tight font-bold tracking-tight">
-              Workout Preview
-            </p>
-          </div>
-        </div>
-      </header>
+      <WorkoutEditorHeader screen="preview" title="Workout Preview" />
 
       <main className="workout-preview-width flex flex-1 flex-col gap-4 pb-5">
         <div className="preview-availability flex items-center gap-2 rounded-lg px-3 py-2">
@@ -109,7 +91,7 @@ export function OnDemandWorkoutPreviewView({
             <Sparkles aria-hidden="true" className="size-5" />
           </span>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="preview-label preview-accent">
+            <h2 className="section-label preview-accent leading-3.5">
               AI Rationale &amp; Programming
             </h2>
             <p className="text-sm leading-5">{preview.reasoning}</p>
@@ -232,7 +214,11 @@ export function OnDemandWorkoutPreviewView({
             </Alert>
           )}
           {resume && (
-            <Button asChild className="preview-primary min-h-14">
+            <Button
+              asChild
+              variant="mint"
+              className="hover:bg-mint-bright min-h-14 rounded-2xl text-base font-extrabold"
+            >
               <Link to="/workout/$id" params={{ id: resume }} disabled={busy}>
                 Resume workout{" "}
                 <ArrowRight aria-hidden="true" data-icon="inline-end" />
@@ -241,9 +227,11 @@ export function OnDemandWorkoutPreviewView({
           )}
           <Button
             type="button"
-            variant={resume ? "secondary" : "default"}
+            variant={resume ? "secondary" : "mint"}
             className={
-              resume ? "preview-secondary min-h-11" : "preview-primary min-h-14"
+              resume
+                ? "preview-secondary min-h-11"
+                : "hover:bg-mint-bright min-h-14 rounded-2xl text-base font-extrabold"
             }
             disabled={busy}
             onClick={onStart}
@@ -292,7 +280,7 @@ function PreviewParameter({
 }) {
   return (
     <div className="preview-inset flex min-w-0 flex-col gap-1 rounded-xl p-2.5">
-      <dt className="preview-label flex items-center justify-between gap-1">
+      <dt className="section-label flex items-center justify-between gap-1 leading-3.5">
         {label}
         <Icon aria-hidden="true" className="size-4 shrink-0" />
       </dt>
@@ -341,10 +329,10 @@ function PreviewMovement({
     <div className="preview-panel flex flex-col gap-2.5 rounded-xl p-4">
       <div>
         <div className="mb-1 flex flex-wrap items-center gap-2">
-          <span className="preview-movement-number preview-label">
+          <span className="preview-movement-number section-label leading-3.5">
             Movement {String(number).padStart(2, "0")}
           </span>
-          <span className="preview-label">
+          <span className="section-label leading-3.5">
             {exercise.primaryMuscles.join(", ")}
           </span>
         </div>
@@ -355,7 +343,7 @@ function PreviewMovement({
       <dl className="preview-inset grid grid-cols-4 gap-1 rounded-lg px-1 py-2 text-center">
         {metrics.map(({ label, value }) => (
           <div key={label} className="min-w-0">
-            <dt className="preview-label">{label}</dt>
+            <dt className="section-label leading-3.5">{label}</dt>
             <dd
               className={
                 label === "Load"

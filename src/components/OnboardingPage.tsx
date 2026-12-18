@@ -257,7 +257,7 @@ export function OnboardingPage({
 
   return (
     <div className="onboarding flex min-h-dvh flex-col">
-      <header className="bg-(--onboarding-surface)">
+      <header className="bg-panel">
         <div className="onboarding-column grid h-16 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3">
           {step > 1 && (
             <Button
@@ -290,7 +290,7 @@ export function OnboardingPage({
 
       <main className="onboarding-column flex-1 pt-4 pb-4">
         <div className="mb-6 flex flex-col gap-2">
-          <p className="onboarding-kicker text-(--onboarding-mint)">{kicker}</p>
+          <p className="onboarding-kicker text-mint-bright">{kicker}</p>
           <h1
             id="onboarding-title"
             ref={heading}
@@ -299,7 +299,7 @@ export function OnboardingPage({
           >
             {title}
           </h1>
-          <p className="text-sm/5 text-(--onboarding-muted)">{description}</p>
+          <p className="text-secondary-text text-sm/5">{description}</p>
         </div>
 
         {step === 1 && (
@@ -326,7 +326,7 @@ export function OnboardingPage({
         {step === 4 && (
           <div className="grid gap-6">
             <fieldset>
-              <legend className="onboarding-kicker mb-3 text-(--onboarding-muted)">
+              <legend className="onboarding-kicker text-secondary-text mb-3">
                 Days per week
               </legend>
               <div className="grid grid-cols-4 gap-2.5">
@@ -342,7 +342,7 @@ export function OnboardingPage({
               </div>
             </fieldset>
             <fieldset>
-              <legend className="onboarding-kicker mb-3 text-(--onboarding-muted)">
+              <legend className="onboarding-kicker text-secondary-text mb-3">
                 Session length
               </legend>
               <div className="grid grid-cols-3 gap-2.5">
@@ -389,6 +389,7 @@ export function OnboardingPage({
       <footer className="onboarding-column grid gap-2 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <Button
           type="button"
+          variant="mint"
           className="onboarding-primary"
           disabled={!canContinue || saving}
           onClick={() => {

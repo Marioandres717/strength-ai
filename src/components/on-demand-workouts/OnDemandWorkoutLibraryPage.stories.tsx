@@ -34,7 +34,7 @@ function OfflineFixture({ id }: { id: string }) {
 
 const meta = {
   title: "On-Demand Workouts/Pages/Library",
-  parameters: { layout: "fullscreen" },
+  parameters: { layout: "fullscreen", appPath: "/on-demand-workouts" },
   component: OnDemandWorkoutLibraryPage,
   args: {
     OfflineStatus: OfflineFixture,
