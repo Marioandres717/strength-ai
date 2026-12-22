@@ -1,5 +1,6 @@
 {
   "entry": ["scripts/seed-browser-scenario.ts"],
+  "ignoreFiles": ["scripts/benchmark-local-llm.ts"],
   "ignoreDependencies": [
     "@playwright/cli",
     "@tanstack/react-router-ssr-query",

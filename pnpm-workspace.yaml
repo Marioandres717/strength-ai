@@ -2,3 +2,7 @@ allowBuilds:
   better-sqlite3: true
   esbuild: true
   lefthook: true
+
+overrides:
+  # Match React Router's core because this Devtools release uses the object form of interpolatePath.
+  "@tanstack/router-devtools-core@1.168.1>@tanstack/router-core": 1.171.28
