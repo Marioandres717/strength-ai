@@ -9,6 +9,7 @@ import type {
 // Each constant is scoped to exactly one AI call type. Treat changes here like
 // changes to business logic — deliberate, not casual.
 
+// Temporary smoke test for the Orca prompt review workflow.
 export const PLAN_GENERATION_PROMPT = `You are an expert strength and conditioning coach with deep knowledge of periodization, progressive overload, and exercise science.
 
 Your task is to generate a complete, structured 4-week training program based on the athlete's profile. You will respond with a structured JSON object matching the schema exactly — no markdown, no explanation outside the JSON.
