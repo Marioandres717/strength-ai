@@ -17,6 +17,7 @@ jobs:
 
     steps:
       - name: Notify Workout Generation Review
+        shell: bash
         env:
           ORCA_WEBHOOK_URL: ${{ secrets.ORCA_WORKOUT_GENERATION_REVIEW_WEBHOOK_URL }}
         run: |
@@ -25,17 +26,20 @@ jobs:
             exit 0
           fi
 
-          jq -c '{
+          payload=$(jq -c '{
             repository: .repository.full_name,
             pr_number: .number,
             base_ref: .pull_request.base.ref,
             base_sha: .pull_request.base.sha,
             head_sha: .pull_request.head.sha,
             path: "lib/prompts.ts"
-          }' "$GITHUB_EVENT_PATH" |
-            curl --fail --silent --max-time 20 --output /dev/null \
-              --header 'Content-Type: application/json' --data-binary @- \
-              -- "$ORCA_WEBHOOK_URL" || {
-                echo '::warning::Orca did not confirm receipt of the review request.'
-                exit 1
-              }
+          }' "$GITHUB_EVENT_PATH")
+          if status=$(curl --fail --silent --globoff --max-time 20 --output /dev/null \
+            --write-out '%{http_code}' --header 'Content-Type: application/json' \
+            --data-binary "$payload" -- "$ORCA_WEBHOOK_URL"); then
+            echo "Orca accepted the review request (HTTP ${status})."
+          else
+            curl_exit=$?
+            echo "::warning::Orca delivery failed (HTTP ${status}, curl exit ${curl_exit})."
+            exit 1
+          fi
