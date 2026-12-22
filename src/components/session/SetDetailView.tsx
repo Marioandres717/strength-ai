@@ -72,7 +72,7 @@ export function SetDetailView({
                   Exercise {exerciseIndex + 1} of {totalExercises}
                 </p>
               </div>
-              <span className="workout-label rounded-full border border-(--workout-line) bg-(--workout-stepper) px-2 py-0.5">
+              <span className="workout-label border-execution-edge bg-execution-control rounded-full border px-2 py-0.5">
                 {exercise.exercise.movement}
               </span>
             </div>
@@ -115,14 +115,11 @@ export function SetDetailView({
 
             {planned.coachNote && (
               <section className="workout-cue">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-(--workout-mint)/30 bg-(--workout-mint)/10">
-                  <Zap
-                    className="size-3.5 text-(--workout-mint)"
-                    aria-hidden="true"
-                  />
+                <span className="border-mint/30 bg-mint/10 flex size-6 shrink-0 items-center justify-center rounded-lg border">
+                  <Zap className="text-mint size-3.5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h3 className="workout-label text-(--workout-mint)">
+                  <h3 className="workout-label text-mint">
                     Adaptive Adjustment
                   </h3>
                   <p className="mt-0.5 text-xs leading-relaxed font-medium text-zinc-200">
@@ -143,7 +140,7 @@ export function SetDetailView({
             className="workout-form workout-card flex min-w-0 flex-col gap-3 p-3 min-[360px]:gap-3.5 min-[360px]:p-4"
             aria-labelledby="active-set-title"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-(--workout-line) pb-2.5">
+            <div className="border-execution-edge flex items-center justify-between gap-2 border-b pb-2.5">
               <h3
                 id="active-set-title"
                 className="text-lg font-extrabold tracking-tight"

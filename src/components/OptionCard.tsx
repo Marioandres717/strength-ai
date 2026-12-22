@@ -41,20 +41,17 @@ export function OptionCard({
           )}
         </span>
         {sublabel && (
-          <span className="mt-0.5 block text-xs/4 text-(--onboarding-muted)">
+          <span className="text-secondary-text mt-0.5 block text-xs/4">
             {sublabel}
           </span>
         )}
       </span>
       {selected ? (
-        <CircleCheck
-          aria-hidden="true"
-          className="size-5 shrink-0 text-(--onboarding-accent)"
-        />
+        <CircleCheck aria-hidden="true" className="text-mint size-5 shrink-0" />
       ) : (
         <Circle
           aria-hidden="true"
-          className="size-5 shrink-0 text-(--onboarding-border-strong)"
+          className="text-edge-strong size-5 shrink-0"
         />
       )}
     </button>

@@ -31,7 +31,7 @@ export function RestTimer({
             cy="88"
             r="78"
             fill="none"
-            stroke="var(--workout-line)"
+            stroke="var(--color-execution-edge)"
             strokeWidth="7"
           />
           <circle
@@ -39,7 +39,7 @@ export function RestTimer({
             cy="88"
             r="78"
             fill="none"
-            stroke="var(--workout-mint)"
+            stroke="var(--color-mint)"
             strokeWidth="7"
             strokeLinecap="round"
             pathLength="1"
@@ -49,7 +49,7 @@ export function RestTimer({
           />
         </svg>
         <div className="text-center">
-          <p className="workout-label flex items-center justify-center gap-1.5 text-(--workout-mint)">
+          <p className="workout-label text-mint flex items-center justify-center gap-1.5">
             <span
               className="size-1.5 rounded-full bg-current"
               aria-hidden="true"
@@ -81,10 +81,7 @@ export function RestTimer({
           onClick={onSkip}
           className="workout-control min-h-12 min-w-20 gap-1.5 px-3 text-sm font-bold"
         >
-          <FastForward
-            className="size-4 text-(--workout-mint)"
-            aria-hidden="true"
-          />
+          <FastForward className="text-mint size-4" aria-hidden="true" />
           Skip
         </button>
         <button

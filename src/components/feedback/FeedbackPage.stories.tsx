@@ -32,7 +32,9 @@ export const SaveFailed: Story = {
     onSave: () => Promise.reject(new Error("Feedback did not reach storage.")),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Save & Finish" }))
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Save & Finish" })
+    )
     await canvas.findByRole("alert")
   },
 }

@@ -1,5 +1,6 @@
+import { ProgramDisclosure } from "./dashboard/ProgramDisclosure"
 import { Link, useRouter } from "@tanstack/react-router"
-import { CalendarDays, ChevronDown } from "lucide-react"
+import { CalendarDays } from "lucide-react"
 import { useState } from "react"
 import { type DashboardState } from "../functions/getDashboardData"
 import { saveUnitsFn } from "../functions/saveUnits"
@@ -96,12 +97,12 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
             sessionLengthMin={profile.sessionLengthMin}
           />
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-(--program-line) pt-3">
+          <div className="border-edge-panel mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
             <span className="text-sm font-semibold">Weight units</span>
             <div
               role="group"
               aria-label="Weight units"
-              className="flex rounded-full border border-(--program-line) bg-(--program-card) p-1"
+              className="border-edge-panel bg-elevated flex rounded-full border p-1"
             >
               {(["kg", "lbs"] as const).map((units) => (
                 <button
@@ -110,7 +111,7 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
                   aria-pressed={profile.units === units}
                   disabled={saving}
                   onClick={() => void changeUnits(units)}
-                  className="min-h-9 min-w-12 rounded-full px-3 text-xs font-bold text-(--program-muted) aria-pressed:bg-(--program-accent) aria-pressed:text-(--program-ink)"
+                  className="text-secondary-text aria-pressed:bg-mint aria-pressed:text-on-mint min-h-9 min-w-12 rounded-full px-3 text-xs font-bold"
                 >
                   {units}
                 </button>
@@ -134,7 +135,7 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
 
         {/* This week */}
         <section aria-labelledby="this-week-heading" className="grid gap-3">
-          <h2 id="this-week-heading" className="program-label">
+          <h2 id="this-week-heading" className="section-label">
             This Week
           </h2>
           {sessionsThisWeek.length > 0 ? (
@@ -150,29 +151,18 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
               />
             </>
           ) : (
-            <p className="program-card p-4 text-sm text-(--program-muted)">
+            <p className="program-card text-secondary-text p-4 text-sm">
               No sessions are scheduled for this week.
             </p>
           )}
           {eligibleSessions.length >= 2 && (
-            <details className="program-card group">
-              <summary className="program-label flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3">
-                <CalendarDays
-                  aria-hidden="true"
-                  className="size-4 text-(--program-accent)"
-                />
-                Swap workout days
-                <ChevronDown
-                  aria-hidden="true"
-                  className="ml-auto size-4 group-open:rotate-180"
-                />
-              </summary>
+            <ProgramDisclosure label="Swap workout days" icon={CalendarDays}>
               <div className="grid gap-2 px-4 pb-4">
                 <select
                   aria-label="First workout"
                   value={selectedSessionId}
                   onChange={(event) => setSelectedSessionId(event.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-(--program-line) bg-(--program-surface) p-2 text-sm"
+                  className="border-edge-panel bg-panel min-h-11 w-full rounded-lg border p-2 text-sm"
                   disabled={saving}
                 >
                   <option value="">Choose workout</option>
@@ -189,7 +179,7 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
                   aria-label="Second workout"
                   value={targetSessionId}
                   onChange={(event) => setTargetSessionId(event.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-(--program-line) bg-(--program-surface) p-2 text-sm"
+                  className="border-edge-panel bg-panel min-h-11 w-full rounded-lg border p-2 text-sm"
                   disabled={saving}
                 >
                   <option value="">Swap with</option>
@@ -221,7 +211,7 @@ export function DashboardPage({ data, generatePlan }: DashboardPageProps) {
                   {saving ? "Saving..." : "Swap days"}
                 </Button>
               </div>
-            </details>
+            </ProgramDisclosure>
           )}
           {actionError && (
             <p role="alert" className="mt-3 text-sm text-red-300">
@@ -245,9 +235,9 @@ function WeekCompleteState({
   const isLastWeek = currentWeek >= weeksTotal
   return (
     <div className="program-card p-5">
-      <p className="program-label mb-2">Week {currentWeek} complete</p>
+      <p className="section-label mb-2">Week {currentWeek} complete</p>
       <p className="mb-1 text-xl font-bold text-white">All sessions done!</p>
-      <p className="text-sm text-(--program-muted)">
+      <p className="text-secondary-text text-sm">
         {isLastWeek
           ? "You've finished the final week of this program."
           : `Week ${currentWeek + 1} starts next week — rest up.`}
@@ -259,20 +249,21 @@ function WeekCompleteState({
 function ProgramCompleteState() {
   return (
     <div className="program-card p-5">
-      <p className="program-label mb-2">Program complete</p>
+      <p className="section-label mb-2">Program complete</p>
       <p className="mb-1 text-xl font-bold text-white">
         You finished the program!
       </p>
-      <p className="mb-5 text-sm text-(--program-muted)">
+      <p className="text-secondary-text mb-5 text-sm">
         Ready for your next challenge? Generate a new program to keep
         progressing.
       </p>
-      <Link
-        to="/onboarding"
-        className="program-primary inline-flex min-h-11 items-center rounded-lg px-5 text-sm font-bold"
+      <Button
+        asChild
+        variant="mint"
+        className="min-h-11 rounded-lg px-5 font-bold"
       >
-        Start a new program →
-      </Link>
+        <Link to="/onboarding">Start a new program →</Link>
+      </Button>
     </div>
   )
 }

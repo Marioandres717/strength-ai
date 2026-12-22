@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react"
+import { useMemo } from "react"
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,34 +7,17 @@ import {
   RouterProvider,
 } from "@tanstack/react-router"
 import type { Preview } from "@storybook/react-vite"
+import Header from "../src/components/Header"
+import { WorkoutSyncMessage } from "../src/components/WorkoutSyncStatus"
 import "../src/styles.css"
 
-function Theme({
-  mode,
+function StoryRouter({
   children,
+  path,
 }: {
-  mode: string
   children: React.ReactNode
+  path: string
 }) {
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)")
-    function apply() {
-      const resolved =
-        mode === "auto" ? (media.matches ? "dark" : "light") : mode
-      document.documentElement.classList.remove("light", "dark")
-      document.documentElement.classList.add(resolved)
-      if (mode === "auto")
-        document.documentElement.removeAttribute("data-theme")
-      else document.documentElement.setAttribute("data-theme", mode)
-      document.documentElement.style.colorScheme = resolved
-    }
-    apply()
-    media.addEventListener("change", apply)
-    return () => media.removeEventListener("change", apply)
-  }, [mode])
-  return children
-}
-function StoryRouter({ children }: { children: React.ReactNode }) {
   const router = useMemo(() => {
     const root = createRootRoute({ component: () => children })
     const paths = [
@@ -53,25 +36,14 @@ function StoryRouter({ children }: { children: React.ReactNode }) {
     )
     return createRouter({
       routeTree: root.addChildren(routes),
-      history: createMemoryHistory({ initialEntries: ["/"] }),
+      history: createMemoryHistory({ initialEntries: [path] }),
     })
-  }, [children])
+  }, [children, path])
   return <RouterProvider router={router} />
 }
 const preview: Preview = {
   tags: ["autodocs"],
-  globalTypes: {
-    theme: {
-      description: "Theme",
-      toolbar: {
-        icon: "paintbrush",
-        items: ["auto", "light", "dark"],
-        dynamicTitle: true,
-      },
-    },
-  },
   initialGlobals: {
-    theme: "auto",
     viewport: { value: "mobile", isRotated: false },
   },
   parameters: {
@@ -79,6 +51,7 @@ const preview: Preview = {
     options: {
       storySort: {
         order: [
+          "Foundations",
           "Dashboard",
           ["Pages", "Components"],
           "Workout Session",
@@ -98,6 +71,10 @@ const preview: Preview = {
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     viewport: {
       options: {
+        narrow: {
+          name: "Narrow phone",
+          styles: { width: "320px", height: "640px" },
+        },
         mobile: { name: "Mobile", styles: { width: "390px", height: "844px" } },
         desktop: {
           name: "Desktop",
@@ -107,13 +84,24 @@ const preview: Preview = {
     },
   },
   decorators: [
-    (Story, context) => (
-      <Theme mode={context.globals.theme as string}>
-        <StoryRouter>
+    (Story, { parameters }) => {
+      const appPath =
+        typeof parameters.appPath === "string" ? parameters.appPath : undefined
+
+      return (
+        <StoryRouter path={appPath ?? "/"}>
+          {appPath && <Header />}
+          {appPath && (
+            <WorkoutSyncMessage
+              status="synced"
+              updateWaiting={false}
+              onRetry={() => undefined}
+            />
+          )}
           <Story />
         </StoryRouter>
-      </Theme>
-    ),
+      )
+    },
   ],
 }
 export default preview

@@ -24,25 +24,25 @@ export function NextSessionCard({
 
   return (
     <section aria-labelledby="next-session-heading">
-      <h2 id="next-session-heading" className="program-label mb-3">
+      <h2 id="next-session-heading" className="section-label mb-3">
         Next Session
       </h2>
       <div className="program-card relative grid gap-4 overflow-hidden p-4 sm:p-5">
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-(--program-accent)/60 to-transparent"
+          className="via-mint/60 absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-extrabold tracking-wider uppercase">
             {template.dayLabel}
           </h3>
-          <span className="rounded-full border border-(--program-accent)/25 bg-(--program-active) px-2.5 py-1 text-xs font-bold text-(--program-accent)">
+          <span className="border-mint/25 bg-selected text-mint rounded-full border px-2.5 py-1 text-xs font-bold">
             {FOCUS_LABELS[template.focus] ?? template.focus}
           </span>
         </div>
         {leadExercise && (
-          <div className="flex items-center gap-2.5 rounded-lg border border-(--program-line) bg-(--program-surface) p-3">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--program-raised) text-(--program-accent)">
+          <div className="border-edge-panel bg-panel flex items-center gap-2.5 rounded-lg border p-3">
+            <span className="bg-overlay text-mint grid size-8 shrink-0 place-items-center rounded-lg">
               <Dumbbell aria-hidden="true" className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
@@ -58,12 +58,12 @@ export function NextSessionCard({
         {otherPreviews.length > 0 && (
           <ul
             aria-label="More planned exercises"
-            className="flex flex-wrap gap-2 text-xs text-(--program-muted)"
+            className="text-secondary-text flex flex-wrap gap-2 text-xs"
           >
             {otherPreviews.map(({ exercise, planned }) => (
               <li
                 key={planned.id}
-                className="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-(--program-line) bg-(--program-surface) px-2.5 py-1.5"
+                className="border-edge-panel bg-panel flex flex-wrap items-baseline gap-x-2 rounded-lg border px-2.5 py-1.5"
               >
                 <span className="font-semibold">{exercise.name}</span>
                 <span className="font-mono tabular-nums">
@@ -77,13 +77,14 @@ export function NextSessionCard({
           </ul>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-sm text-(--program-muted)">
+          <span className="text-secondary-text inline-flex items-center gap-1.5 text-sm">
             <Clock3 aria-hidden="true" className="size-4" />~{sessionLengthMin}{" "}
             min
           </span>
           <Button
             asChild
-            className="program-primary min-h-11 rounded-lg px-4 font-extrabold"
+            variant="mint"
+            className="min-h-11 rounded-lg px-4 font-extrabold"
           >
             <a href={`/session/${template.id}`}>
               Start Session{" "}

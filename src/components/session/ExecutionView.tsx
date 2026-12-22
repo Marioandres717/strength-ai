@@ -60,15 +60,12 @@ export function ExecutionView({
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <p className="workout-label">
               Exercise {currentExerciseIndex + 1} of {exercises.length}
-              <span className="ml-2 text-(--workout-mint)">
+              <span className="text-mint ml-2">
                 {currentExercise.exercise.movement}
               </span>
             </p>
-            <p className="flex items-center gap-1 rounded-full bg-(--workout-stepper) px-2 py-1 font-mono text-xs">
-              <Clock
-                className="size-3 text-(--workout-mint)"
-                aria-hidden="true"
-              />
+            <p className="bg-execution-control flex items-center gap-1 rounded-full px-2 py-1 font-mono text-xs">
+              <Clock className="text-mint size-3" aria-hidden="true" />
               Set {currentSetNumber} of {prescription.sets}
             </p>
           </div>
@@ -76,16 +73,13 @@ export function ExecutionView({
             <h2 className="min-w-0 text-[1.625rem] font-extrabold tracking-tight wrap-break-word">
               {currentExercise.exercise.name}
             </h2>
-            <p className="workout-label text-(--workout-mint)">Resting Phase</p>
+            <p className="workout-label text-mint">Resting Phase</p>
           </div>
           {prescription.coachNote && (
             <div className="workout-cue workout-rest-cue mt-1">
-              <Zap
-                className="size-4 shrink-0 text-(--workout-mint)"
-                aria-hidden="true"
-              />
+              <Zap className="text-mint size-4 shrink-0" aria-hidden="true" />
               <p className="min-w-0 text-xs leading-snug font-medium text-zinc-200">
-                <span className="workout-label block text-(--workout-mint)">
+                <span className="workout-label text-mint block">
                   Form Focus
                 </span>
                 {prescription.coachNote}
@@ -116,7 +110,7 @@ export function ExecutionView({
               </div>
               <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
                 <dt className="workout-label">Target RIR</dt>
-                <dd className="text-lg font-bold text-(--workout-mint) tabular-nums">
+                <dd className="text-mint text-lg font-bold tabular-nums">
                   {nextExercise.prescription.rirTarget}
                 </dd>
               </div>
@@ -148,7 +142,7 @@ export function ExecutionView({
           {currentSet && (
             <section className="workout-card flex items-start gap-2 px-3 py-2">
               <CircleCheck
-                className="mt-0.5 size-5 shrink-0 text-(--workout-mint)"
+                className="text-mint mt-0.5 size-5 shrink-0"
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
@@ -161,14 +155,14 @@ export function ExecutionView({
               </div>
               <dl className="shrink-0 text-right">
                 <dt className="workout-label">Load Volume</dt>
-                <dd className="font-mono text-sm font-bold text-(--workout-mint)">
+                <dd className="text-mint font-mono text-sm font-bold">
                   {formatWeight(currentSet.weightKg * currentSet.reps, units)}
                 </dd>
               </dl>
             </section>
           )}
           {nextExercise && (
-            <section className="workout-card border-l-2 border-l-(--workout-mint) px-3 py-2.5">
+            <section className="workout-card border-l-2 border-l-(--color-mint) px-3 py-2.5">
               <h3 className="workout-label">Upcoming Set {nextSetNumber}</h3>
               <p className="text-xs text-zinc-300">
                 <strong>{nextExercise.exercise.name}</strong> ·{" "}

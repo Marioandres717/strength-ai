@@ -218,9 +218,9 @@ export function SessionPage({
     return (
       <main className="workout-execution workout-shell grid place-items-center px-4 py-8 text-center">
         <div className="workout-card flex w-full max-w-md flex-col items-center gap-4 p-6">
-          <div className="flex size-16 items-center justify-center rounded-full bg-(--workout-mint)/15">
+          <div className="bg-mint/15 flex size-16 items-center justify-center rounded-full">
             <svg
-              className="size-8 text-(--workout-mint)"
+              className="text-mint size-8"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
