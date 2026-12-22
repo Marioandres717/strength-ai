@@ -1,0 +1,41 @@
+name: Workout Generation Review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main]
+    paths: [lib/prompts.ts]
+
+permissions: {}
+
+jobs:
+  request-review:
+    name: Request Orca review
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Notify Workout Generation Review
+        env:
+          ORCA_WEBHOOK_URL: ${{ secrets.ORCA_WORKOUT_GENERATION_REVIEW_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$ORCA_WEBHOOK_URL" ]]; then
+            echo '::notice::Configure ORCA_WORKOUT_GENERATION_REVIEW_WEBHOOK_URL to enable Orca reviews.'
+            exit 0
+          fi
+
+          jq -c '{
+            repository: .repository.full_name,
+            pr_number: .number,
+            base_ref: .pull_request.base.ref,
+            base_sha: .pull_request.base.sha,
+            head_sha: .pull_request.head.sha,
+            path: "lib/prompts.ts"
+          }' "$GITHUB_EVENT_PATH" |
+            curl --fail --silent --max-time 20 --output /dev/null \
+              --header 'Content-Type: application/json' --data-binary @- \
+              -- "$ORCA_WEBHOOK_URL" || {
+                echo '::warning::Orca did not confirm receipt of the review request.'
+                exit 1
+              }
