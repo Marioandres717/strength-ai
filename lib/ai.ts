@@ -22,10 +22,19 @@ import OpenAI, {
 import { zodTextFormat } from "openai/helpers/zod"
 import { z } from "zod"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
-import { missingSessionCoverage, sessionCoverageTargets } from "./rules"
+import {
+  hasExerciseEquipment,
+  missingTargetCoverage,
+  parseRepRangeLower,
+  parseRepRangeUpper,
+  planCoverageTargets,
+  sessionCoverageTargets,
+} from "./rules"
+import type { CoverageTarget } from "./rules"
 import {
   ADAPTATION_PROMPT,
   PLAN_GENERATION_PROMPT,
+  PLAN_SESSION_REPAIR_PROMPT,
   SWAP_PROMPT,
   buildAdaptationUserMessage,
   buildPlanUserMessage,
@@ -161,6 +170,26 @@ export const PlanGenerationSchema = z.object({
   weeks: z.array(WeekOutputSchema).min(4).max(4),
 })
 
+const PlanSessionDraftSchema = SessionOutputSchema.extend({
+  trainingTargets: z
+    .array(z.enum(planCoverageTargets))
+    .min(1)
+    .max(planCoverageTargets.length),
+  exercises: z.array(PlannedExerciseOutputSchema).min(1),
+})
+const PlanWeekDraftSchema = WeekOutputSchema.extend({
+  sessions: z.array(PlanSessionDraftSchema),
+})
+export const PlanDraftSchema = PlanGenerationSchema.extend({
+  weeks: z.array(PlanWeekDraftSchema).length(4),
+})
+export const PlanRepairSchema = z.object({
+  replacements: z.array(
+    z.object({ slotId: z.string(), session: PlanSessionDraftSchema })
+  ),
+})
+type PlanSessionDraft = z.infer<typeof PlanSessionDraftSchema>
+
 export const AdaptationSchema = z.object({
   changes: z.array(
     z.object({
@@ -202,21 +231,32 @@ export type SwapOutput = z.infer<typeof SwapSchema>
 
 // ── Logging ────────────────────────────────────────────────────────────────────
 
-function logSuccess(fnName: string, latencyMs: number, summary: string): void {
+function logSuccess(
+  fnName: string,
+  latencyMs: number,
+  summary: string,
+  operation?: AIOperation
+): void {
   console.warn(
-    `[AI] ${fnName} ${providerLabel()} completed in ${latencyMs}ms | ${summary}`
+    `[AI] ${fnName} ${providerLabel(operation)} completed in ${latencyMs}ms | ${summary}`
   )
 }
 
-function logFailure(fnName: string, latencyMs: number, error: string): void {
+function logFailure(
+  fnName: string,
+  latencyMs: number,
+  error: string,
+  operation?: AIOperation
+): void {
   console.error(
-    `[AI] ${fnName} ${providerLabel()} failed in ${latencyMs}ms | ${error}`
+    `[AI] ${fnName} ${providerLabel(operation)} failed in ${latencyMs}ms | ${error}`
   )
 }
 
 // ── SDK error wrapping ─────────────────────────────────────────────────────────
 
 export type AIProviderName = "anthropic" | "openai" | "ollama"
+type AIOperation = "default" | "on-demand"
 
 interface StructuredGenerationRequest<T> {
   systemPrompt: string
@@ -245,14 +285,16 @@ export function resolveAIProvider(
   )
 }
 
-export function ollamaConfiguration(): {
+export function ollamaConfiguration(operation: AIOperation = "default"): {
   baseUrl: string
   model: string
   timeout: number
   numCtx: number
 } {
   const baseUrl = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434"
-  const model = process.env.OLLAMA_MODEL ?? "qwen3:14b"
+  const modelVariable =
+    operation === "on-demand" ? "OLLAMA_ON_DEMAND_MODEL" : "OLLAMA_MODEL"
+  const model = process.env[modelVariable] ?? "qwen3:14b"
   const positiveInteger = (name: string, fallback: number): number => {
     const value = Number(process.env[name] ?? fallback)
     if (!Number.isSafeInteger(value) || value <= 0 || value > 2147483647) {
@@ -280,7 +322,7 @@ export function ollamaConfiguration(): {
     )
   }
   if (!model.trim())
-    throw new AICallError("API_ERROR", "OLLAMA_MODEL must not be empty")
+    throw new AICallError("API_ERROR", `${modelVariable} must not be empty`)
   return {
     baseUrl: baseUrl.replace(/\/+$/, ""),
     model,
@@ -289,10 +331,12 @@ export function ollamaConfiguration(): {
   }
 }
 
-export function validateAIConfiguration(): void {
+export function validateAIConfiguration(
+  operation: AIOperation = "default"
+): void {
   const name = resolveAIProvider()
   if (name === "ollama") {
-    ollamaConfiguration()
+    ollamaConfiguration(operation)
     return
   }
   const keyName = name === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY"
@@ -304,11 +348,11 @@ export function validateAIConfiguration(): void {
     )
 }
 
-function providerLabel(): string {
+function providerLabel(operation?: AIOperation): string {
   const name = resolveAIProvider()
   const model =
     name === "ollama"
-      ? ollamaConfiguration().model
+      ? ollamaConfiguration(operation).model
       : name === "openai"
         ? (process.env.OPENAI_MODEL ?? OPENAI_MODEL)
         : (process.env.ANTHROPIC_MODEL ?? ANTHROPIC_MODEL)
@@ -316,8 +360,12 @@ function providerLabel(): string {
 }
 
 class OllamaProvider implements AIProvider {
+  constructor(
+    private readonly config: ReturnType<typeof ollamaConfiguration>
+  ) {}
+
   async generateObject<T>(request: StructuredGenerationRequest<T>): Promise<T> {
-    const config = ollamaConfiguration()
+    const config = this.config
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), config.timeout)
     try {
@@ -466,16 +514,14 @@ class OpenAIProvider implements AIProvider {
 let provider: AIProvider | null = null
 let configuredProvider: AIProviderName | null = null
 
-function getProvider(): AIProvider {
-  validateAIConfiguration()
+function getProvider(operation: AIOperation = "default"): AIProvider {
   const providerName = resolveAIProvider()
+  if (providerName === "ollama")
+    return new OllamaProvider(ollamaConfiguration(operation))
+  validateAIConfiguration(operation)
   if (!provider || configuredProvider !== providerName) {
     provider =
-      providerName === "ollama"
-        ? new OllamaProvider()
-        : providerName === "openai"
-          ? new OpenAIProvider()
-          : new AnthropicProvider()
+      providerName === "openai" ? new OpenAIProvider() : new AnthropicProvider()
     configuredProvider = providerName
   }
   return provider
@@ -633,26 +679,6 @@ export function resolveExerciseName(
   )
 }
 
-function resolveNamesInPlan(
-  output: PlanGenerationOutput,
-  library: ExerciseLibraryEntry[]
-): PlanGenerationOutput {
-  const index = buildNameIndex(library)
-  return {
-    ...output,
-    weeks: output.weeks.map((week) => ({
-      ...week,
-      sessions: week.sessions.map((session) => ({
-        ...session,
-        exercises: session.exercises.map((ex) => ({
-          ...ex,
-          exerciseName: resolveExerciseName(ex.exerciseName, library, index),
-        })),
-      })),
-    })),
-  }
-}
-
 function resolveNamesInSwap(
   output: SwapOutput,
   library: ExerciseLibraryEntry[]
@@ -671,25 +697,74 @@ function resolveNamesInSwap(
 // All provider calls go through these four functions only.
 // Never import or call a provider SDK directly from routes or server functions.
 
+function reviewPlanSession(
+  session: PlanSessionDraft,
+  library: ExerciseLibraryEntry[],
+  index: Map<string, ExerciseLibraryEntry>,
+  eligible: Map<string, ExerciseLibraryEntry>,
+  budget: number
+) {
+  const problems: string[] = []
+  const entries: ExerciseLibraryEntry[] = []
+  const exercises = session.exercises.map((exercise) => {
+    let name = exercise.exerciseName
+    try {
+      name = resolveExerciseName(name, library, index)
+    } catch (error) {
+      if (
+        !(error instanceof AICallError) ||
+        error.code !== "EXERCISE_NAME_MISMATCH"
+      )
+        throw error
+    }
+    const entry = eligible.get(name)
+    if (entry) entries.push(entry)
+    else problems.push(`unavailable exercise: ${name}`)
+    return { ...exercise, exerciseName: name }
+  })
+  const targets = [
+    ...new Set([
+      ...session.trainingTargets,
+      ...sessionCoverageTargets(session.dayLabel),
+    ]),
+  ]
+  const missing = missingTargetCoverage(targets, entries)
+  if (missing.length) problems.push(`missing ${missing.join(", ")}`)
+  const ordered = [...exercises].sort((a, b) => a.orderIndex - b.orderIndex)
+  if (
+    ordered.some(
+      ({ repRange }) =>
+        !/^[1-9]\d*(?:\s*[-–]\s*[1-9]\d*)?$/.test(repRange.trim()) ||
+        parseRepRangeLower(repRange) > parseRepRangeUpper(repRange)
+    )
+  ) {
+    problems.push(
+      "use positive numeric rep counts or ranges in ascending order"
+    )
+  } else {
+    const seconds = estimateOnDemandWorkoutDuration(ordered)
+    if (seconds > budget)
+      problems.push(
+        `estimated ${seconds} seconds exceeds the ${budget}-second limit by ${seconds - budget} seconds`
+      )
+  }
+  return { session: { ...session, exercises }, targets, problems }
+}
+
 export async function generatePlan(
   input: PlanGenerationInput
 ): Promise<PlanGenerationOutput> {
   const aiProvider = getProvider()
   const start = Date.now()
-  const summary = "validated response"
-  const schema = PlanGenerationSchema.extend({
-    program: PlanGenerationSchema.shape.program.extend({
+  const schema = PlanDraftSchema.extend({
+    program: PlanDraftSchema.shape.program.extend({
       sessionsPerWeek: z.literal(input.sessionsPerWeek),
     }),
     weeks: z
       .array(
-        WeekOutputSchema.extend({
+        PlanWeekDraftSchema.extend({
           sessions: z
-            .array(
-              SessionOutputSchema.extend({
-                exercises: z.array(PlannedExerciseOutputSchema).min(1),
-              })
-            )
+            .array(PlanSessionDraftSchema)
             .length(input.sessionsPerWeek),
         })
       )
@@ -697,90 +772,133 @@ export async function generatePlan(
   })
 
   try {
-    const userPrompt = buildPlanUserMessage(input)
-    const byName = new Map(
-      input.exerciseLibrary.map((exercise) => [exercise.name, exercise])
+    const eligible = input.exerciseLibrary.filter((exercise) =>
+      hasExerciseEquipment(exercise.equipment, input.equipment)
     )
-    let correction = ""
-    let sessionTypes: { week: number; index: number; targets: string }[] = []
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const output = await aiProvider.generateObject({
-        systemPrompt: PLAN_GENERATION_PROMPT,
-        userPrompt: userPrompt + correction,
-        schemaName: "workout_plan",
-        schema,
+    if (!eligible.length)
+      throw new AICallError(
+        "VALIDATION_ERROR",
+        "No exercises in the library match your available equipment."
+      )
+
+    const userPrompt = buildPlanUserMessage({
+      ...input,
+      exerciseLibrary: eligible,
+    })
+    const byName = new Map(
+      eligible.map((exercise) => [exercise.name, exercise])
+    )
+    const index = buildNameIndex(input.exerciseLibrary)
+    const budget = input.sessionLengthMin * 60
+    const review = (session: PlanSessionDraft) =>
+      reviewPlanSession(session, input.exerciseLibrary, index, byName, budget)
+    const output = await aiProvider.generateObject({
+      systemPrompt: PLAN_GENERATION_PROMPT,
+      userPrompt,
+      schemaName: "workout_plan",
+      schema,
+      maxOutputTokens: 16000,
+    })
+    if (new Set(output.weeks.map((week) => week.weekNumber)).size !== 4)
+      throw new AICallError(
+        "VALIDATION_ERROR",
+        "The generated plan must contain each of weeks 1 through 4. Please try again."
+      )
+
+    const repairs = new Map<
+      string,
+      {
+        weekNumber: number
+        sessionNumber: number
+        session: PlanSessionDraft
+        requiredTargets: CoverageTarget[]
+        problems: string[]
+      }
+    >()
+    for (const week of output.weeks) {
+      week.sessions = week.sessions.map((session, slot) => {
+        const reviewed = review(session)
+        if (reviewed.problems.length) {
+          const requiredTargets = reviewed.targets.filter(
+            (target) => !missingTargetCoverage([target], eligible).length
+          )
+          if (requiredTargets.length < reviewed.targets.length)
+            reviewed.problems.push(
+              "The catalog cannot support every original target. Use an accurate narrower label and keep all supported targets."
+            )
+          repairs.set(`w${week.weekNumber}-s${slot + 1}`, {
+            weekNumber: week.weekNumber,
+            sessionNumber: slot + 1,
+            session: reviewed.session,
+            requiredTargets,
+            problems: reviewed.problems,
+          })
+        }
+        return reviewed.session
+      })
+    }
+
+    if (repairs.size) {
+      const slots = [...repairs.keys()]
+      const replacement = await aiProvider.generateObject({
+        systemPrompt: PLAN_SESSION_REPAIR_PROMPT,
+        userPrompt:
+          userPrompt +
+          "\n\nRepair these sessions only:\n" +
+          JSON.stringify(
+            [...repairs].map(([slotId, repair]) => ({ slotId, ...repair }))
+          ),
+        schemaName: "workout_plan_session_repair",
+        schema: PlanRepairSchema.extend({
+          replacements: z
+            .array(
+              PlanRepairSchema.shape.replacements.element.extend({
+                slotId: z.enum(slots),
+              })
+            )
+            .length(slots.length),
+        }),
         maxOutputTokens: 16000,
       })
-      if (new Set(output.weeks.map((week) => week.weekNumber)).size !== 4) {
-        throw new AICallError(
-          "VALIDATION_ERROR",
-          "The generated plan must contain each of weeks 1 through 4. Please try again."
-        )
-      }
-      const resolved = resolveNamesInPlan(output, input.exerciseLibrary)
-      if (
-        attempt === 1 &&
-        sessionTypes.some(({ week, index, targets }) => {
-          const session = resolved.weeks.find(
-            (entry) => entry.weekNumber === week
-          )?.sessions[index]
-          return (
-            !session ||
-            sessionCoverageTargets(session.dayLabel).join(",") !== targets
-          )
-        })
-      ) {
-        throw new AICallError(
-          "VALIDATION_ERROR",
-          "The regenerated plan changed a session's training focus instead of correcting it. Please try again."
-        )
-      }
-      const gaps = resolved.weeks.flatMap((week) =>
-        week.sessions.flatMap((session) => {
-          const exercises = session.exercises
-            .map((item) => byName.get(item.exerciseName))
-            .filter((item): item is ExerciseLibraryEntry => item !== undefined)
-          const missing = missingSessionCoverage(session.dayLabel, exercises)
-          return missing.length
-            ? [
-                `Week ${week.weekNumber}, ${session.dayLabel}: missing ${missing.join(", ")}`,
-              ]
-            : []
-        })
+      const bySlot = new Map(
+        replacement.replacements.map(({ slotId, session }) => [slotId, session])
       )
-      if (!gaps.length) {
-        logSuccess("generatePlan", Date.now() - start, summary)
-        return resolved
-      }
-      if (attempt === 0) {
-        sessionTypes = resolved.weeks.flatMap((week) =>
-          week.sessions.flatMap((session, index) => {
-            const targets = sessionCoverageTargets(session.dayLabel)
-            return targets.length
-              ? [{ week: week.weekNumber, index, targets: targets.join(",") }]
-              : []
-          })
-        )
-        correction = `\n\nThe previous plan had sessions that did not match their training focus. Regenerate the entire plan and correct these coverage gaps while honoring all athlete restrictions: ${gaps.join("; ")}. Keep each session's training focus; do not relabel sessions to avoid coverage.`
-      } else {
+      if (bySlot.size !== repairs.size)
         throw new AICallError(
           "VALIDATION_ERROR",
-          `The generated sessions do not match their training focus: ${gaps.join("; ")}. Please try again.`
+          "Plan correction must replace each requested session exactly once."
         )
+
+      for (const week of output.weeks) {
+        week.sessions = week.sessions.map((session, slot) => {
+          const slotId = `w${week.weekNumber}-s${slot + 1}`
+          const repair = repairs.get(slotId)
+          const patch = bySlot.get(slotId)
+          if (!repair || !patch) return session
+          const reviewed = review({
+            ...patch,
+            focus: session.focus,
+            trainingTargets: [
+              ...new Set([...patch.trainingTargets, ...repair.requiredTargets]),
+            ],
+          })
+          if (reviewed.problems.length)
+            throw new AICallError(
+              "VALIDATION_ERROR",
+              `Week ${week.weekNumber}, session ${slot + 1} (${patch.dayLabel}): ${reviewed.problems.join(". ")}. Please try again.`
+            )
+          return reviewed.session
+        })
       }
     }
-    throw new AICallError(
-      "VALIDATION_ERROR",
-      "Unable to generate a complete plan."
-    )
+
+    logSuccess("generatePlan", Date.now() - start, "validated response")
+    return output
   } catch (err) {
-    if (err instanceof AICallError) {
-      logFailure("generatePlan", Date.now() - start, err.code)
-      throw err
-    }
-    const wrapped = wrapProviderError(err, "generatePlan")
-    logFailure("generatePlan", Date.now() - start, wrapped.code)
-    throw wrapped
+    const failure =
+      err instanceof AICallError ? err : wrapProviderError(err, "generatePlan")
+    logFailure("generatePlan", Date.now() - start, failure.code)
+    throw failure
   }
 }
 
@@ -851,27 +969,38 @@ const OnDemandExerciseSchema = z.object({
   coachNote: z.string().min(1).max(400),
 })
 
-const OnDemandReconsiderationSchema = z.object({
+export const OnDemandReconsiderationSchema = z.object({
   exercises: z.array(OnDemandExerciseSchema).max(12),
   title: z.string().min(1).max(100),
   reasoning: z.string().min(1).max(1000),
 })
 
+const OnDemandWorkoutDraft = z.object({
+  status: z.literal("workout"),
+  title: z.string().min(1).max(100),
+  focus: FocusSchema,
+  reasoning: z.string().min(1).max(1000),
+  resolvedConstraints: constraintsSchema,
+  exercises: z.array(OnDemandExerciseSchema).min(1).max(12),
+})
+const OnDemandInfeasible = z.object({
+  status: z.literal("infeasible"),
+  reasoning: z.string().min(1).max(1000),
+})
+
+export const OnDemandWorkoutDraftSchema = z.object({
+  result: z.discriminatedUnion("status", [
+    OnDemandWorkoutDraft,
+    OnDemandInfeasible,
+  ]),
+})
+
 export const OnDemandWorkoutOutputSchema = z.object({
   result: z.discriminatedUnion("status", [
-    z.object({
-      status: z.literal("workout"),
-      title: z.string().min(1).max(100),
-      focus: FocusSchema,
-      reasoning: z.string().min(1).max(1000),
-      resolvedConstraints: constraintsSchema,
-      estimatedDurationSeconds: z.number().int().min(1).max(7200),
-      exercises: z.array(OnDemandExerciseSchema).min(1).max(12),
+    OnDemandWorkoutDraft.extend({
+      estimatedDurationSeconds: z.number().int().min(1),
     }),
-    z.object({
-      status: z.literal("infeasible"),
-      reasoning: z.string().min(1).max(1000),
-    }),
+    OnDemandInfeasible,
   ]),
 })
 export type OnDemandWorkoutOutput = z.infer<
@@ -883,7 +1012,8 @@ export async function generateOnDemandWorkout(
   context: OnDemandWorkoutGenerationContext,
   reconsider = false
 ): Promise<OnDemandWorkoutOutput> {
-  const aiProvider = getProvider()
+  const operation = "on-demand"
+  const aiProvider = getProvider(operation)
   const start = Date.now()
   try {
     if (reconsider) {
@@ -912,7 +1042,8 @@ export async function generateOnDemandWorkout(
       logSuccess(
         "generateOnDemandWorkout",
         Date.now() - start,
-        "validated response"
+        "validated response",
+        operation
       )
       return validated
     }
@@ -920,7 +1051,7 @@ export async function generateOnDemandWorkout(
       systemPrompt: ON_DEMAND_WORKOUT_GENERATION_PROMPT,
       userPrompt: buildOnDemandWorkoutUserMessage(input, context),
       schemaName: "on_demand_workout",
-      schema: OnDemandWorkoutOutputSchema,
+      schema: OnDemandWorkoutDraftSchema,
       maxOutputTokens: 4096,
       maxRetries: 0,
       timeout: 90000,
@@ -928,15 +1059,29 @@ export async function generateOnDemandWorkout(
     logSuccess(
       "generateOnDemandWorkout",
       Date.now() - start,
-      "validated response"
+      "validated response",
+      operation
     )
-    return output.result
+    const result = output.result
+    return result.status === "infeasible"
+      ? result
+      : {
+          ...result,
+          estimatedDurationSeconds: estimateOnDemandWorkoutDuration(
+            result.exercises
+          ),
+        }
   } catch (error) {
     const wrapped =
       error instanceof AICallError
         ? error
         : wrapProviderError(error, "generateOnDemandWorkout")
-    logFailure("generateOnDemandWorkout", Date.now() - start, wrapped.code)
+    logFailure(
+      "generateOnDemandWorkout",
+      Date.now() - start,
+      wrapped.code,
+      operation
+    )
     throw wrapped
   }
 }

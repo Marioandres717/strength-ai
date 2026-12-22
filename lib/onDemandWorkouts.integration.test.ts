@@ -279,6 +279,9 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
     expect(JSON.stringify(parameters.output_config)).toContain(
       '"type":"json_schema"'
     )
+    expect(JSON.stringify(parameters.output_config)).not.toContain(
+      "estimatedDurationSeconds"
+    )
     expect(options).toEqual({ maxRetries: 0, timeout: 90000 })
     expect(preview.exercises[0].prescription.loadKg).toBe(20)
     expect(preview.estimatedDurationSeconds).toBe(348)
@@ -310,7 +313,63 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
     ).toBe(0)
     expect(parse).toHaveBeenCalledTimes(1)
   })
-  it("rejects unknown IDs and excessive duration without publishing a definition or retrying", async () => {
+  it("saves a single bodyweight set with no equipment and derives its duration", async () => {
+    const pushUps = context.insertExercise({
+      name: "Push-Ups",
+      movement: "push",
+      equipment: ["bodyweight"],
+      primaryMuscles: ["chest"],
+    })
+    const planned = context.insertPlannedExercise({ exerciseId: pushUps.id })
+    const prior = context.insertWorkoutLog({
+      sessionTemplateId: planned.sessionTemplateId,
+      completedAt: new Date(),
+      userId: null,
+    })
+    context.insertSetLog({
+      workoutLogId: prior.id,
+      plannedExerciseId: planned.id,
+      weightKg: 10,
+      reps: 8,
+    })
+    const request = {
+      requestId: crypto.randomUUID(),
+      prompt: "One easy set of push-ups in 10 minutes, no equipment.",
+      experience: "beginner" as const,
+    }
+    const { estimatedDurationSeconds: _duration, ...draft } = output(pushUps.id)
+    parse.mockResolvedValue({
+      parsed_output: {
+        result: {
+          ...draft,
+          resolvedConstraints: {
+            ...draft.resolvedConstraints,
+            timeMinutes: 10,
+            equipment: [],
+          },
+          exercises: [{ ...draft.exercises[0], repRange: "8-8", loadKg: 0 }],
+        },
+      },
+    })
+
+    const generationContext = buildGenerationContext(context.db, request)
+    expect(generationContext.library[0]?.equipment).toEqual([])
+    expect(generationContext.baselines[pushUps.id]?.loadKg).toBe(0)
+    const result = await generateOnDemandWorkoutOperation(
+      context.db,
+      request,
+      directory
+    )
+    expect(result).toMatchObject({
+      status: "saved",
+      preview: {
+        estimatedDurationSeconds: 332,
+        exercises: [{ prescription: { sets: 1, loadKg: 0 } }],
+      },
+    })
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
+  it("rejects unknown IDs and a workout that remains over budget after one correction", async () => {
     const ex = context.insertExercise()
     const invalid = output(ex.id)
     invalid.exercises[0].exerciseId = "invented"
@@ -326,7 +385,14 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
       repRange: "90-100",
       restSeconds: 600,
     }
-    parse.mockResolvedValue({ parsed_output: { result: long } })
+    parse.mockResolvedValueOnce({ parsed_output: { result: long } })
+    parse.mockResolvedValueOnce({
+      parsed_output: {
+        title: long.title,
+        reasoning: long.reasoning,
+        exercises: long.exercises,
+      },
+    })
     expect(
       await generateOnDemandWorkoutOperation(context.db, input(), directory)
     ).toMatchObject({
@@ -335,7 +401,7 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
       attemptConsumed: true,
     })
     expect(context.db.select().from(onDemandWorkout).all()).toEqual([])
-    expect(parse).toHaveBeenCalledTimes(2)
+    expect(parse).toHaveBeenCalledTimes(3)
   })
   it("recovers a database save failure from the durable receipt without another provider call", async () => {
     const ex = context.insertExercise()

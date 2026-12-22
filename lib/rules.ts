@@ -102,21 +102,29 @@ export function canApplyProgramRules(sourceKind: string): boolean {
   return sourceKind === "planned"
 }
 
-type CoverageTarget =
-  | "quadriceps"
-  | "posterior"
-  | "hamstrings"
-  | "glutes"
-  | "calves"
-  | "chestPush"
-  | "push"
-  | "pull"
-  | "chest"
-  | "back"
-  | "shoulders"
-  | "biceps"
-  | "triceps"
-  | "core"
+export function hasExerciseEquipment(required: string[], available: string[]) {
+  return required.every(
+    (equipment) => equipment === "bodyweight" || available.includes(equipment)
+  )
+}
+
+export const planCoverageTargets = [
+  "quadriceps",
+  "posterior",
+  "hamstrings",
+  "glutes",
+  "calves",
+  "chestPush",
+  "push",
+  "pull",
+  "chest",
+  "back",
+  "shoulders",
+  "biceps",
+  "triceps",
+  "core",
+] as const
+export type CoverageTarget = (typeof planCoverageTargets)[number]
 
 /** Infer coverage only from explicit session labels; unrecognized labels are left alone. */
 export function sessionCoverageTargets(dayLabel: string): CoverageTarget[] {
@@ -159,6 +167,13 @@ export function missingSessionCoverage(
   dayLabel: string,
   exercises: { movement: string; primaryMuscles: string[] }[]
 ): string[] {
+  return missingTargetCoverage(sessionCoverageTargets(dayLabel), exercises)
+}
+
+export function missingTargetCoverage(
+  targets: CoverageTarget[],
+  exercises: { movement: string; primaryMuscles: string[] }[]
+): string[] {
   const muscles = new Set(
     exercises.flatMap((exercise) =>
       exercise.primaryMuscles.map((muscle) => muscle.toLowerCase())
@@ -194,7 +209,7 @@ export function missingSessionCoverage(
     triceps: [hasMuscle(/triceps/), "triceps"],
     core: [hasMuscle(/abdominals|obliques|core/), "core"],
   }
-  return sessionCoverageTargets(dayLabel)
+  return targets
     .filter((target) => !checks[target][0])
     .map((target) => checks[target][1])
 }

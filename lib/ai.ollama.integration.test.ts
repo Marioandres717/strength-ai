@@ -7,11 +7,13 @@ import { join } from "node:path"
 import { createWorkoutTestDb } from "../src/test/workoutDb"
 import {
   generateOnDemandWorkoutOperation,
+  generateOnDemandWorkoutWithReconsideration,
   buildGenerationContext,
   reconsiderationContext,
   retryOnDemandWorkoutSaveOperation,
 } from "./onDemandWorkoutGeneration.server"
 import { onDemandWorkout, onDemandWorkoutGenerationRequest } from "./schema"
+import { sessionCoverageTargets } from "./rules"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   adaptWeek,
@@ -29,6 +31,22 @@ let stall: boolean
 let responses: { body?: string; status?: number; stall?: boolean }[]
 const input = { weekNumber: 1, sessions: [], logs: [], exerciseLibrary: [] }
 
+function repairReply<T>(
+  weeks: { weekNumber: number; sessions: T[] }[],
+  onlySlot?: string
+) {
+  return {
+    replacements: weeks
+      .flatMap(({ weekNumber, sessions }) =>
+        sessions.map((session, index) => ({
+          slotId: `w${weekNumber}-s${index + 1}`,
+          session,
+        }))
+      )
+      .filter(({ slotId }) => !onlySlot || onlySlot === slotId),
+  }
+}
+
 beforeEach(async () => {
   requests = []
   status = 200
@@ -44,6 +62,7 @@ beforeEach(async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", "")
   vi.stubEnv("OPENAI_API_KEY", "")
   vi.stubEnv("OLLAMA_MODEL", "qwen3:14b")
+  vi.stubEnv("OLLAMA_ON_DEMAND_MODEL", undefined)
   vi.stubEnv("OLLAMA_TIMEOUT_MS", "1000")
   vi.stubEnv("OLLAMA_NUM_CTX", "32768")
   server = createServer((req, res) => {
@@ -133,6 +152,7 @@ describe("Ollama HTTP integration", () => {
           {
             dayLabel: label,
             focus: "mixed",
+            trainingTargets: sessionCoverageTargets(label),
             exercises: names.map(prescription),
           },
         ],
@@ -144,7 +164,10 @@ describe("Ollama HTTP integration", () => {
         message: { content: JSON.stringify(value) },
       }),
     })
-    responses = [response(plan([first])), response(plan([first, second]))]
+    responses = [
+      response(plan([first])),
+      response(repairReply(plan([first, second]).weeks)),
+    ]
     const result = await generatePlan({
       goal: "strength",
       experience: "beginner",
@@ -156,91 +179,111 @@ describe("Ollama HTTP integration", () => {
     expect(result.weeks[0].sessions[0].exercises).toHaveLength(2)
     expect(requests).toHaveLength(2)
   })
-  it.each(["corrected", "still incomplete", "relabeled"])(
-    "reconsiders incomplete full-body sessions: %s",
-    async (outcome) => {
-      const library = [
-        {
-          id: "squat",
-          name: "Back Squat",
-          movement: "squat" as const,
-          primaryMuscles: ["quadriceps", "glutes"],
-          equipment: [],
-        },
-        {
-          id: "push",
-          name: "Push-Ups",
-          movement: "push" as const,
-          primaryMuscles: ["chest"],
-          equipment: [],
-        },
-        {
-          id: "pull",
-          name: "Row",
-          movement: "pull" as const,
-          primaryMuscles: ["lats"],
-          equipment: [],
-        },
-      ]
-      const prescription = (exerciseName: string) => ({
-        exerciseName,
-        orderIndex: 0,
-        sets: 3,
-        repRange: "6-8",
-        loadKg: 0,
-        rirTarget: 2,
-        restSeconds: 90,
-        coachNote: "Move smoothly.",
-      })
-      const plan = (names: string[], dayLabel = "Full Body") => ({
-        program: {
-          name: "Training",
-          weeksTotal: 4,
-          sessionsPerWeek: 1,
-          aiRationale: "Build strength.",
-        },
-        weeks: Array.from({ length: 4 }, (_, index) => ({
-          weekNumber: index + 1,
-          sessions: [
-            { dayLabel, focus: "mixed", exercises: names.map(prescription) },
-          ],
-        })),
-      })
-      const response = (value: unknown) => ({
-        body: JSON.stringify({
-          done: true,
-          message: { content: JSON.stringify(value) },
-        }),
-      })
-      responses = [
-        response(plan(["Push-Ups", "Row"])),
-        response(
-          outcome === "corrected"
-            ? plan(["Back Squat", "Push-Ups", "Row"])
-            : plan(
-                ["Push-Ups", "Row"],
-                outcome === "relabeled" ? "Upper" : "Full Body"
-              )
-        ),
-      ]
-      const result = generatePlan({
-        goal: "strength",
-        experience: "beginner",
+  it.each([
+    "corrected",
+    "still incomplete",
+    "relabeled",
+    "generic label",
+    "duplicate slot",
+  ])("reconsiders incomplete full-body sessions: %s", async (outcome) => {
+    const library = [
+      {
+        id: "squat",
+        name: "Back Squat",
+        movement: "squat" as const,
+        primaryMuscles: ["quadriceps", "glutes"],
         equipment: [],
+      },
+      {
+        id: "push",
+        name: "Push-Ups",
+        movement: "push" as const,
+        primaryMuscles: ["chest"],
+        equipment: [],
+      },
+      {
+        id: "pull",
+        name: "Row",
+        movement: "pull" as const,
+        primaryMuscles: ["lats"],
+        equipment: [],
+      },
+    ]
+    const prescription = (exerciseName: string) => ({
+      exerciseName,
+      orderIndex: 0,
+      sets: 3,
+      repRange: "6-8",
+      loadKg: 0,
+      rirTarget: 2,
+      restSeconds: 90,
+      coachNote: "Move smoothly.",
+    })
+    const plan = (names: string[], dayLabel = "Full Body") => ({
+      program: {
+        name: "Training",
+        weeksTotal: 4,
         sessionsPerWeek: 1,
-        sessionLengthMin: 45,
-        exerciseLibrary: library,
-      })
-      if (outcome === "corrected")
-        expect(
-          (await result).weeks[0].sessions[0].exercises[0].exerciseName
-        ).toBe("Back Squat")
-      else
-        await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
-      expect(requests).toHaveLength(2)
-      expect(JSON.stringify(requests[1])).toContain("quadriceps")
-    }
-  )
+        aiRationale: "Build strength.",
+      },
+      weeks: Array.from({ length: 4 }, (_, index) => ({
+        weekNumber: index + 1,
+        sessions: [
+          {
+            dayLabel,
+            focus: "mixed",
+            trainingTargets: sessionCoverageTargets(
+              dayLabel === "Session 1" ? "Full Body" : dayLabel
+            ),
+            exercises: names.map(prescription),
+          },
+        ],
+      })),
+    })
+    const response = (value: unknown) => ({
+      body: JSON.stringify({
+        done: true,
+        message: { content: JSON.stringify(value) },
+      }),
+    })
+    const corrected = outcome === "corrected" || outcome === "generic label"
+    const reply = repairReply(
+      (corrected
+        ? plan(["Back Squat", "Push-Ups", "Row"])
+        : plan(
+            ["Push-Ups", "Row"],
+            outcome === "relabeled" ? "Upper" : "Full Body"
+          )
+      ).weeks
+    )
+    if (outcome === "duplicate slot")
+      reply.replacements[1].slotId = reply.replacements[0].slotId
+    responses = [
+      response(
+        plan(
+          ["Push-Ups", "Row"],
+          outcome === "generic label" ? "Session 1" : "Full Body"
+        )
+      ),
+      response(reply),
+    ]
+    const result = generatePlan({
+      goal: "strength",
+      experience: "beginner",
+      equipment: [],
+      sessionsPerWeek: 1,
+      sessionLengthMin: 45,
+      exerciseLibrary: library,
+    })
+    if (corrected)
+      expect(
+        (await result).weeks[0].sessions[0].exercises[0].exerciseName
+      ).toBe("Back Squat")
+    else
+      await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(requests[1])).toContain("quadriceps")
+  })
   it.each([
     "valid",
     "missing session",
@@ -270,6 +313,7 @@ describe("Ollama HTTP integration", () => {
         sessions: Array.from({ length: 3 }, () => ({
           dayLabel: "A",
           focus: "strength",
+          trainingTargets: ["quadriceps"],
           exercises: [exercise],
         })),
       })),
@@ -302,6 +346,141 @@ describe("Ollama HTTP integration", () => {
     else
       await expect(result).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
   })
+  it.each(["corrected", "still over budget", "restricted equipment"])(
+    "validates and repairs the week four prescription: %s",
+    async (outcome) => {
+      vi.stubEnv("OLLAMA_MODEL", "plan-model")
+      vi.stubEnv("OLLAMA_ON_DEMAND_MODEL", "workout-model")
+      const squat = {
+        id: "squat",
+        name: "Goblet Squat",
+        movement: "squat" as const,
+        primaryMuscles: ["quadriceps"],
+        equipment: ["dumbbell"],
+      }
+      const row = {
+        id: "row",
+        name: "Barbell Row",
+        movement: "pull" as const,
+        primaryMuscles: ["lats"],
+        equipment: ["barbell"],
+      }
+      const pushUps = {
+        id: "push",
+        name: "Push-Ups",
+        movement: "push" as const,
+        primaryMuscles: ["chest"],
+        equipment: ["bodyweight"],
+      }
+      const plan = (repair: boolean) => ({
+        program: {
+          name: "Dumbbell Foundation",
+          weeksTotal: 4,
+          sessionsPerWeek: 1,
+          aiRationale: "Build squat technique.",
+        },
+        weeks: Array.from({ length: 4 }, (_, index) => {
+          const firstDraft = index === 3 && !repair
+          const restricted = firstDraft && outcome === "restricted equipment"
+          const narrowed =
+            index === 3 && repair && outcome === "restricted equipment"
+          const exercise = restricted ? row : narrowed ? pushUps : squat
+          return {
+            weekNumber: index + 1,
+            sessions: [
+              {
+                dayLabel: restricted
+                  ? "Full Body"
+                  : narrowed
+                    ? "Upper Push"
+                    : "Lower Push",
+                focus: "mixed",
+                trainingTargets: narrowed
+                  ? ["push", "quadriceps", "chestPush"]
+                  : sessionCoverageTargets(
+                      restricted ? "Full Body" : "Lower Push"
+                    ),
+                exercises: [
+                  {
+                    exerciseName: exercise.name,
+                    orderIndex: 0,
+                    sets:
+                      index === 3 &&
+                      (!repair || outcome === "still over budget")
+                        ? 10
+                        : 3,
+                    repRange: "6-8",
+                    loadKg: narrowed ? 0 : 5,
+                    rirTarget: 2,
+                    restSeconds: 120,
+                    coachNote: "Keep your footing steady.",
+                  },
+                  ...(narrowed
+                    ? [
+                        {
+                          exerciseName: squat.name,
+                          orderIndex: 1,
+                          sets: 2,
+                          repRange: "6-8",
+                          loadKg: 5,
+                          rirTarget: 2,
+                          restSeconds: 120,
+                          coachNote: "Keep your footing steady.",
+                        },
+                      ]
+                    : []),
+                ],
+              },
+            ],
+          }
+        }),
+      })
+      responses = [plan(false), repairReply(plan(true).weeks, "w4-s1")].map(
+        (draft) => ({
+          body: JSON.stringify({
+            done: true,
+            message: { content: JSON.stringify(draft) },
+          }),
+        })
+      )
+      const result = generatePlan({
+        goal: "strength",
+        experience: "beginner",
+        equipment: ["dumbbell"],
+        sessionsPerWeek: 1,
+        sessionLengthMin: 20,
+        exerciseLibrary: [squat, row, pushUps],
+      })
+      if (outcome === "still over budget") {
+        await expect(result).rejects.toThrow(
+          "exceeds the 1200-second limit by 500 seconds"
+        )
+      } else {
+        await expect(result).resolves.toMatchObject(plan(true))
+      }
+      expect(requests).toHaveLength(2)
+      expect(requests[0]).toMatchObject({ model: "plan-model" })
+      expect(JSON.stringify(requests[0])).not.toContain(row.name)
+      expect(JSON.stringify(requests[0])).toContain(pushUps.name)
+      expect(JSON.stringify(requests[0])).toContain("Goblet Squat: quadriceps")
+      expect(JSON.stringify(requests[0])).toContain(
+        "Unavailable in this catalog: hamstrings or glutes, upper-body pull."
+      )
+      expect(JSON.stringify(requests[0])).toContain("take 1028 seconds")
+      expect(JSON.stringify(requests[1])).toContain("w4-s1")
+      expect(JSON.stringify(requests[1])).not.toContain("w1-s1")
+      if (outcome === "restricted equipment") {
+        expect(JSON.stringify(requests[1])).toContain(
+          "unavailable exercise: Barbell Row"
+        )
+        expect(JSON.stringify(requests[1])).toContain(
+          "cannot support every original target"
+        )
+      } else {
+        expect(JSON.stringify(requests[1])).toContain("1700 seconds")
+      }
+    }
+  )
   it.each([
     "workout",
     "infeasible",
@@ -310,6 +489,7 @@ describe("Ollama HTTP integration", () => {
     "http",
     "timeout",
     "save_pending",
+    "duration_after_infeasible",
   ])("reconsiders infeasibility once: %s", async (outcome) => {
     const db = createWorkoutTestDb()
     const directory = mkdtempSync(join(tmpdir(), "ollama-reconsider-"))
@@ -377,6 +557,17 @@ describe("Ollama HTTP integration", () => {
           },
         ],
       }
+      const wrapDraft = (exercises: typeof workout.exercises) =>
+        JSON.stringify({
+          done: true,
+          message: {
+            content: JSON.stringify({
+              title: workout.title,
+              reasoning: workout.reasoning,
+              exercises,
+            }),
+          },
+        })
       responses = [
         { body: wrap(infeasible) },
         outcome === "http"
@@ -386,19 +577,20 @@ describe("Ollama HTTP integration", () => {
             : outcome === "malformed"
               ? { body: "invalid JSON" }
               : {
-                  body: JSON.stringify({
-                    done: true,
-                    message: {
-                      content: JSON.stringify({
-                        title: workout.title,
-                        reasoning: workout.reasoning,
-                        exercises:
-                          outcome === "infeasible" ? [] : workout.exercises,
-                      }),
-                    },
-                  }),
+                  body: wrapDraft(
+                    outcome === "infeasible" ? [] : workout.exercises
+                  ),
                 },
       ]
+      if (outcome === "duration_after_infeasible") {
+        responses[1] = {
+          body: wrapDraft([
+            { ...workout.exercises[0], sets: 10, restSeconds: 600 },
+            workout.exercises[1],
+          ]),
+        }
+        responses.push({ body: wrapDraft(workout.exercises) })
+      }
       if (outcome === "timeout") vi.stubEnv("OLLAMA_TIMEOUT_MS", "100")
       if (outcome === "save_pending")
         db.sqlite.exec(
@@ -428,7 +620,7 @@ describe("Ollama HTTP integration", () => {
         directory
       )
       expect(result.status).toBe(
-        outcome === "workout"
+        outcome === "workout" || outcome === "duration_after_infeasible"
           ? "saved"
           : outcome === "save_pending"
             ? "save_pending"
@@ -438,7 +630,18 @@ describe("Ollama HTTP integration", () => {
         expect(result.preview?.reasoning).toContain(
           "shorter than the requested 90 minutes"
         )
-      expect(requests).toHaveLength(2)
+      const attemptedRequests = outcome === "duration_after_infeasible" ? 3 : 2
+      expect(requests).toHaveLength(attemptedRequests)
+      if (outcome === "duration_after_infeasible") {
+        const correction = requests[2] as { messages: { content: string }[] }
+        expect(correction.messages[1].content).toContain(
+          "6996 seconds for the previous prescription, exceeding the 5400-second limit by 1596 seconds"
+        )
+        expect(result).toMatchObject({
+          status: "saved",
+          preview: { estimatedDurationSeconds: 732 },
+        })
+      }
       const second = requests[1] as { messages: { content: string }[] }
       const reconsideration = JSON.parse(second.messages[1].content) as {
         library: { name: string }[]
@@ -461,17 +664,61 @@ describe("Ollama HTTP integration", () => {
           retryOnDemandWorkoutSaveOperation(db.db, request.requestId, directory)
             .status
         ).toBe("saved")
-      } else if (outcome !== "workout") {
+      } else if (
+        outcome !== "workout" &&
+        outcome !== "duration_after_infeasible"
+      ) {
         expect(db.db.select().from(onDemandWorkout).all()).toHaveLength(0)
       }
       await generateOnDemandWorkoutOperation(db.db, request, directory)
-      expect(requests).toHaveLength(2)
+      expect(requests).toHaveLength(attemptedRequests)
     } finally {
       db.close()
       rmSync(directory, { recursive: true, force: true })
     }
   })
+  it.each(["equipment", "time"])(
+    "returns a known %s blocker without dispatching to Ollama",
+    async (blocker) => {
+      const db = createWorkoutTestDb()
+      try {
+        db.insertExercise({
+          name: "Push-Ups",
+          equipment: ["bodyweight"],
+          movement: "push",
+        })
+        const request = {
+          requestId: crypto.randomUUID(),
+          prompt: "One easy set of push-ups",
+          timeMinutes: 10,
+          equipment: [],
+          experience: "beginner" as const,
+        }
+        const context = buildGenerationContext(db.db, request)
+        const result = await generateOnDemandWorkoutWithReconsideration(
+          request,
+          blocker === "equipment"
+            ? { ...context, library: [] }
+            : {
+                ...context,
+                constraints: { ...context.constraints, timeMinutes: 1 },
+              }
+        )
+        if (result.status !== "infeasible")
+          throw new Error("Expected infeasible")
+        expect(result.reasoning).toContain(
+          blocker === "equipment"
+            ? "No exercises"
+            : "cannot fit the required warmup"
+        )
+        expect(requests).toHaveLength(0)
+      } finally {
+        db.close()
+      }
+    }
+  )
   it("saves local workouts and replays without redispatch or cloud keys", async () => {
+    vi.stubEnv("OLLAMA_MODEL", "plan-model")
     const db = createWorkoutTestDb()
     const directory = mkdtempSync(join(tmpdir(), "ollama-generation-"))
     try {
@@ -521,6 +768,7 @@ describe("Ollama HTTP integration", () => {
         directory
       )
       expect(result.status).toBe("saved")
+      expect(requests[0]).toMatchObject({ model: "qwen3:14b" })
       if (result.status !== "saved") throw new Error("Expected saved workout")
       expect(result.preview?.exercises[0].prescription.loadKg).toBeLessThan(500)
       await expect(

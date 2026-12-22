@@ -31,6 +31,7 @@ import { onDemandWorkoutLoadEstimates } from "../data/on-demand-workout-load-est
 import { suggestLoad } from "./loadSuggestions"
 import { workoutHistory } from "./workoutHistory.server"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
+import { hasExerciseEquipment } from "./rules"
 import { validateWorkoutTimestamp } from "./workoutValidation"
 import type { z } from "zod"
 
@@ -92,17 +93,21 @@ export function getOnDemandWorkoutOperation(
     .filter(
       (e) =>
         onDemandWorkoutLoadEstimates[e.name] !== undefined &&
-        e.equipment.every((k) => constraints.equipment.includes(k))
+        hasExerciseEquipment(e.equipment, constraints.equipment)
     )
   const exercises = rows.map(({ prescription: p, exercise: ex }) => {
     const prior = history.latest.get(ex.id)
+    const bodyweight = ex.equipment.every((item) => item === "bodyweight")
+    const loadHistory = bodyweight ? null : prior
     const suggestion = suggestLoad({
-      baselineKg: onDemandWorkoutLoadEstimates[ex.name] ?? p.loadKg,
+      baselineKg: bodyweight
+        ? 0
+        : (onDemandWorkoutLoadEstimates[ex.name] ?? p.loadKg),
       repRange: p.repRange,
       rirTarget: p.rirTarget,
       units,
-      history: prior,
-      modelLoadKg: prior ? undefined : p.loadKg,
+      history: loadHistory,
+      modelLoadKg: loadHistory ? undefined : p.loadKg,
     })
     return {
       exercise: ex,

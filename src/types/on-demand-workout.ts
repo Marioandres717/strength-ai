@@ -211,6 +211,10 @@ export function parseOnDemandWorkoutPrompt(prompt: string): {
       : {}),
     ...(/\bdumbbells?\s+only\b/i.test(prompt)
       ? { equipment: ["dumbbell"] }
-      : {}),
+      : /\b(?:bodyweight only|(?:with|using|have) no equipment)\b|\bno equipment(?=\s*(?:[,.;!?]|$))/i.test(
+            prompt
+          )
+        ? { equipment: [] }
+        : {}),
   }
 }

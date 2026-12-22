@@ -16,11 +16,12 @@ changing configuration:
 AI_PROVIDER=ollama
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3:14b
+OLLAMA_ON_DEMAND_MODEL=qwen3:14b
 OLLAMA_TIMEOUT_MS=300000
 OLLAMA_NUM_CTX=32768
 ```
 
-All four generation operations now use Ollama without cloud keys. The adapter sends one request, disables thinking, requests schema-constrained JSON, and validates the response with Zod. Alternative models must support those settings. Model weights plus context need more memory than the download size; reduce context or choose a smaller model if necessary, while leaving enough context for the full prompt and output.
+All four generation operations use Ollama without cloud keys. `OLLAMA_ON_DEMAND_MODEL` selects the local model for on-demand workouts and their corrections. It defaults to `qwen3:14b` independently of `OLLAMA_MODEL`, which controls four-week plans, adaptations, and swaps. The adapter disables thinking, requests schema-constrained JSON, and validates the response with Zod. Model weights plus context need more memory than the download size. Leave room for the full prompt and output when changing context or model.
 
 During generation, run `ollama ps` to check GPU residency and `nvidia-smi` to check GPU memory use. Keep the PC awake. Cold requests include loading the model. The five-minute timeout applies to every local request; cloud on-demand requests retain their 90-second deadline. A timeout or invalid response does not trigger an automatic retry or paid fallback.
 
@@ -46,7 +47,7 @@ apply the updated commands.
 
 ## Verification
 
-The [initial RTX 4090 evaluation](ollama-evaluation.md) found quality failures with `qwen3:14b`; treat it as an experimental starting model rather than a qualified coaching default.
+The [on-demand budget benchmark](local-llm-on-demand-budget-results.md) found that `qwen3:14b` passed all 18 on-demand cases. The [four-week plan benchmark](local-llm-four-week-results.md) measures the generator's equipment, coverage, and session-duration checks separately.
 
 Normal `pnpm validate` does not call live models. Run the local evaluation explicitly:
 
