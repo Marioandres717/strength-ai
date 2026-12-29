@@ -3,7 +3,6 @@ import { render, screen } from "../../test/utils"
 import type { SessionWithExercises } from "../../functions/getDashboardData"
 import type {
   SelectSessionTemplate,
-  SelectExercise,
   SelectPlannedExercise,
 } from "../../../lib/schema"
 import { NextSessionCard } from "./NextSessionCard"
@@ -26,7 +25,10 @@ function makeTemplate(
   }
 }
 
-function makeExercise(id: string, name: string): SelectExercise {
+function makeExercise(
+  id: string,
+  name: string
+): SessionWithExercises["exercises"][number]["exercise"] {
   return {
     id,
     name,

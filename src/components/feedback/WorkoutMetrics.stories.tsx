@@ -28,3 +28,13 @@ type Story = StoryObj<typeof meta>
 
 export const Grid: Story = {}
 export const Compact: Story = { args: { compact: true, units: "lbs" } }
+export const WithTimedHolds: Story = {
+  args: {
+    onDemandSummary: {
+      effort: "hard",
+      blocks: [{ id: "core", title: "Core circuit", completed: true }],
+      exerciseCount: 3,
+      totalHoldSeconds: 92,
+    },
+  },
+}

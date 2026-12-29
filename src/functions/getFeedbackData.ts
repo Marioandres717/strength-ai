@@ -13,8 +13,14 @@ import {
 } from "../../lib/schema"
 import { canApplyProgramRules, computeProgression } from "../../lib/rules"
 import type { ProgressionChange } from "./completeSession"
-import { summarizeWorkout } from "../lib/workoutTelemetry"
-import type { WorkoutTelemetry } from "../lib/workoutTelemetry"
+import {
+  summarizeOnDemandWorkout,
+  summarizeWorkout,
+} from "../lib/workoutTelemetry"
+import type {
+  OnDemandWorkoutSummary,
+  WorkoutTelemetry,
+} from "../lib/workoutTelemetry"
 
 export interface GetFeedbackDataResult {
   returnTo?: "/" | "/on-demand-workouts"
@@ -24,6 +30,7 @@ export interface GetFeedbackDataResult {
   sessionName: string
   progressionChanges: ProgressionChange[]
   telemetry: WorkoutTelemetry
+  onDemandSummary?: OnDemandWorkoutSummary
 }
 
 const inputSchema = z.object({
@@ -73,6 +80,14 @@ export async function getFeedbackDataOperation(
       progressionChanges: [],
       returnTo: "/on-demand-workouts",
       telemetry: summarizeWorkout(sets, log.startedAt, log.completedAt),
+      onDemandSummary: summarizeOnDemandWorkout(
+        log.runSnapshot,
+        sets.map((set) => ({
+          prescriptionId: set.onDemandWorkoutExerciseId,
+          setNumber: set.setNumber,
+          durationSeconds: set.durationSeconds,
+        }))
+      ),
     }
   }
   if (!log.sessionTemplateId) throw new Error("Invalid source.")

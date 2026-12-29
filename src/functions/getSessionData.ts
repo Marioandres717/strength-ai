@@ -1,10 +1,9 @@
-import type { PriorPerformance } from "../types/session"
+import type { ExerciseInfo, PriorPerformance } from "../types/session"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "../../lib/db"
 import { getSessionDataOperation } from "./getSessionData.server"
 import type {
-  SelectExercise,
   SelectPlannedExercise,
   SelectProgram,
   SelectSessionTemplate,
@@ -13,7 +12,7 @@ import type {
 export type { PriorPerformance } from "../types/session"
 export interface SessionExerciseRow {
   planned: SelectPlannedExercise
-  exercise: SelectExercise
+  exercise: ExerciseInfo
   priorPerformance: PriorPerformance | null
 }
 

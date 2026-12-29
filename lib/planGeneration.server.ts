@@ -42,7 +42,11 @@ export async function generateAndSavePlan(
   const profile = savedProfile ?? (setup && createTrainingProfile(setup))
   if (!profile) throw new Error("Finish onboarding before building a program.")
 
-  const exercises = database.select().from(exercise).all()
+  const exercises = database
+    .select()
+    .from(exercise)
+    .where(eq(exercise.onDemandOnly, false))
+    .all()
   const result = await buildPlan({
     goal: profile.goal,
     experience: profile.experience,

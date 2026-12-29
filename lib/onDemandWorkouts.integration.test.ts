@@ -94,13 +94,28 @@ function output(exerciseId: string) {
       focus: "mixed",
       energy: null,
       soreness: null,
+      effort: "moderate",
     },
     estimatedDurationSeconds: 1,
+    blocks: [
+      {
+        id: "primary",
+        orderIndex: 0,
+        title: "Main work",
+        purpose: "primary",
+        format: "straight",
+        exerciseIds: [exerciseId],
+        rounds: 1,
+        transitionSeconds: 60,
+        recoverySeconds: 0,
+      },
+    ],
     exercises: [
       {
         exerciseId,
         sets: 1,
         repRange: "8-12",
+        target: { kind: "reps", min: 8, max: 12 },
         loadKg: 500,
         rirTarget: 2,
         restSeconds: 60,
@@ -147,6 +162,7 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
             title: corrected.title,
             reasoning: corrected.reasoning,
             exercises: corrected.exercises,
+            blocks: corrected.blocks,
           },
         })
       const result = await generateOnDemandWorkoutOperation(
@@ -346,8 +362,17 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
             ...draft.resolvedConstraints,
             timeMinutes: 10,
             equipment: [],
+            effort: "easy",
           },
-          exercises: [{ ...draft.exercises[0], repRange: "8-8", loadKg: 0 }],
+          exercises: [
+            {
+              ...draft.exercises[0],
+              repRange: "8-8",
+              target: { kind: "reps", min: 8, max: 8 },
+              loadKg: 0,
+              rirTarget: 3,
+            },
+          ],
         },
       },
     })
@@ -373,7 +398,9 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
     const ex = context.insertExercise()
     const invalid = output(ex.id)
     invalid.exercises[0].exerciseId = "invented"
-    parse.mockResolvedValue({ parsed_output: { result: invalid } })
+    parse
+      .mockResolvedValueOnce({ parsed_output: { result: invalid } })
+      .mockResolvedValueOnce({ parsed_output: invalid })
     expect(
       (await generateOnDemandWorkoutOperation(context.db, input(), directory))
         .status
@@ -383,6 +410,7 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
       ...long.exercises[0],
       sets: 10,
       repRange: "90-100",
+      target: { kind: "reps", min: 90, max: 100 },
       restSeconds: 600,
     }
     parse.mockResolvedValueOnce({ parsed_output: { result: long } })
@@ -391,6 +419,7 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
         title: long.title,
         reasoning: long.reasoning,
         exercises: long.exercises,
+        blocks: long.blocks,
       },
     })
     expect(
@@ -401,7 +430,7 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
       attemptConsumed: true,
     })
     expect(context.db.select().from(onDemandWorkout).all()).toEqual([])
-    expect(parse).toHaveBeenCalledTimes(3)
+    expect(parse).toHaveBeenCalledTimes(4)
   })
   it("honors explicit Bodyweight controls when the prompt says dumbbells only", async () => {
     const pushUps = context.insertExercise({

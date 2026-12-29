@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import { and, desc, eq, isNull, or, lt } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import type * as schema from "./schema"
@@ -27,10 +28,21 @@ import {
   startWorkoutInputSchema,
 } from "../src/types/on-demand-workout"
 import type { SessionRun } from "../src/types/session"
+import {
+  workoutBlockSchema,
+  type WorkoutBlock,
+} from "../src/types/workout-blocks"
 import { onDemandWorkoutLoadEstimates } from "../data/on-demand-workout-load-estimates"
 import { suggestLoad } from "./loadSuggestions"
 import { workoutHistory } from "./workoutHistory.server"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
+import { isDemandingLift } from "./onDemandWorkoutProgramming"
+import {
+  eligibleSelection,
+  namedExerciseRequests,
+  resolveRequiredEquipment,
+  usesRequiredEquipment,
+} from "./onDemandSelectionPolicy"
 import { hasExerciseEquipment } from "./rules"
 import { validateWorkoutTimestamp } from "./workoutValidation"
 import type { z } from "zod"
@@ -86,18 +98,41 @@ export function getOnDemandWorkoutOperation(
     .where(eq(onDemandWorkoutExercise.onDemandWorkoutRevisionId, revision.id))
     .orderBy(onDemandWorkoutExercise.orderIndex)
     .all()
-  const catalog = database
-    .select()
-    .from(exercise)
-    .all()
-    .filter(
-      (e) =>
-        onDemandWorkoutLoadEstimates[e.name] !== undefined &&
-        hasExerciseEquipment(e.equipment, constraints.equipment)
-    )
+  const selectionInput = {
+    ...request?.input,
+    requestId: definition.generationRequestId,
+    prompt: revision.prompt,
+    soreness: constraints.soreness ?? undefined,
+  }
+  const requiredEquipment = resolveRequiredEquipment(
+    selectionInput,
+    constraints.equipment
+  )
+  const eligibleCatalog = eligibleSelection(
+    selectionInput,
+    database
+      .select()
+      .from(exercise)
+      .all()
+      .filter(
+        (e) =>
+          onDemandWorkoutLoadEstimates[e.name] !== undefined &&
+          hasExerciseEquipment(e.equipment, constraints.equipment) &&
+          usesRequiredEquipment(requiredEquipment, e)
+      )
+  )
+  const excludedIds = new Set(
+    namedExerciseRequests(selectionInput, eligibleCatalog)
+      .filter((entry) => entry.excluded)
+      .map((entry) => entry.exercise.id)
+  )
+  const catalog = eligibleCatalog.filter((entry) => !excludedIds.has(entry.id))
   const exercises = rows.map(({ prescription: p, exercise: ex }) => {
-    const prior = history.latest.get(ex.id)
-    const bodyweight = ex.equipment.every((item) => item === "bodyweight")
+    const prior =
+      p.target?.kind === "duration" ? null : history.latest.get(ex.id)
+    const bodyweight =
+      p.target?.kind === "duration" ||
+      ex.equipment.every((item) => item === "bodyweight")
     const loadHistory = bodyweight ? null : prior
     const suggestion = suggestLoad({
       baselineKg: bodyweight
@@ -113,6 +148,7 @@ export function getOnDemandWorkoutOperation(
       exercise: ex,
       prescription: {
         ...p,
+        target: p.target ?? undefined,
         ...suggestion,
         ref: {
           kind: "on_demand_workout" as const,
@@ -125,25 +161,50 @@ export function getOnDemandWorkoutOperation(
     }
   })
   const alternatives = Object.fromEntries(
-    rows.map(({ prescription: p, exercise: ex }) => [
-      p.id,
-      catalog
-        .filter(
-          (e) =>
-            !rows.some((row) => row.exercise.id === e.id) &&
-            (e.movement === ex.movement ||
-              e.primaryMuscles.some((m) => ex.primaryMuscles.includes(m)))
+    rows.map(({ prescription: p, exercise: ex }) => {
+      const block = revision.blocks?.find((entry) =>
+        entry.exerciseIds.includes(ex.id)
+      )
+      const pairedWithHeavyLift =
+        block &&
+        block.format !== "straight" &&
+        rows.some(
+          ({ exercise }) =>
+            exercise.id !== ex.id &&
+            block.exerciseIds.includes(exercise.id) &&
+            isDemandingLift(exercise)
         )
-        .sort(
-          (a, b) =>
-            Number(b.movement === ex.movement) -
-              Number(a.movement === ex.movement) || a.name.localeCompare(b.name)
-        )
-        .slice(0, 5),
-    ])
+      return [
+        p.id,
+        catalog
+          .filter(
+            (e) =>
+              !rows.some((row) => row.exercise.id === e.id) &&
+              e.measurement ===
+                (p.target?.kind === "duration" ? "duration" : "reps") &&
+              (!block ||
+                (block.purpose === "primary"
+                  ? e.movement === ex.movement
+                  : (e.movement === "isolation") ===
+                    (ex.movement === "isolation"))) &&
+              (!pairedWithHeavyLift || !isDemandingLift(e)) &&
+              ((!block && e.movement === ex.movement) ||
+                e.primaryMuscles.some((m) => ex.primaryMuscles.includes(m)))
+          )
+          .sort(
+            (a, b) =>
+              Number(b.movement === ex.movement) -
+                Number(a.movement === ex.movement) ||
+              a.name.localeCompare(b.name)
+          )
+          .slice(0, 5),
+      ]
+    })
   )
   const snapshot = snapshotSchema.parse({
-    version: 1,
+    ...(revision.blocks
+      ? { version: 2, blocks: revision.blocks, effort: constraints.effort }
+      : { version: 1 }),
     revisionId: revision.id,
     title: revision.title,
     units,
@@ -153,6 +214,7 @@ export function getOnDemandWorkoutOperation(
       exerciseId: ex.id,
       sets: p.sets,
       repRange: p.repRange,
+      ...(p.target && { target: p.target }),
       loadKg: p.loadKg,
       loadBasis: p.loadBasis,
       loadHistoryAt: p.loadHistoryAt,
@@ -177,6 +239,7 @@ export function getOnDemandWorkoutOperation(
     exercises,
     alternatives,
     snapshot,
+    ...(snapshot.version === 2 && { blocks: snapshot.blocks }),
   }
 }
 
@@ -234,6 +297,10 @@ export function listOnDemandWorkoutsOperation(
       title: revision.title,
       promptExcerpt: revision.prompt.slice(0, 120),
       focus: revision.focus,
+      ...(revision.blocks && { blocks: revision.blocks }),
+      ...(revision.constraints.effort && {
+        effort: revision.constraints.effort,
+      }),
       estimatedDurationSeconds: revision.estimatedDurationSeconds,
       createdAt: d.createdAt.toISOString(),
       completedRunIds: logs
@@ -284,6 +351,71 @@ export function deleteOnDemandWorkoutOperation(
   })
 }
 
+function editWorkoutBlocks(
+  blocks: WorkoutBlock[],
+  exerciseId: string,
+  replacementId?: string
+): WorkoutBlock[] {
+  return blocks
+    .map((block) => {
+      if (!block.exerciseIds.includes(exerciseId)) return block
+      if (replacementId)
+        return {
+          ...block,
+          exerciseIds: block.exerciseIds.map((id) =>
+            id === exerciseId ? replacementId : id
+          ),
+        }
+      const exerciseIds = block.exerciseIds.filter((id) => id !== exerciseId)
+      const format =
+        block.format === "straight" || exerciseIds.length < 2
+          ? "straight"
+          : exerciseIds.length === 2
+            ? "superset"
+            : "circuit"
+      if (format === block.format) return { ...block, exerciseIds }
+      return {
+        ...block,
+        exerciseIds,
+        format,
+        rounds: format === "straight" ? 1 : block.rounds,
+        transitionSeconds: format === "circuit" ? block.transitionSeconds : 0,
+        recoverySeconds: format === "straight" ? 0 : block.recoverySeconds,
+      } satisfies WorkoutBlock
+    })
+    .filter((block) => block.exerciseIds.length > 0)
+    .sort((a, b) => a.orderIndex - b.orderIndex)
+    .map((block, orderIndex) => ({ ...block, orderIndex }))
+}
+
+function validateEditedBlocks(
+  blocks: WorkoutBlock[],
+  prescriptions: { exerciseId: string; sets: number }[]
+): void {
+  const setsByExercise = new Map(
+    prescriptions.map(({ exerciseId, sets }) => [exerciseId, sets])
+  )
+  const exerciseIds = blocks.flatMap((block) => block.exerciseIds)
+  if (
+    new Set(blocks.map((block) => block.id)).size !== blocks.length ||
+    exerciseIds.length !== prescriptions.length ||
+    new Set(exerciseIds).size !== prescriptions.length ||
+    exerciseIds.some((id) => !setsByExercise.has(id))
+  )
+    throw new Error("Edited blocks must include each exercise exactly once.")
+  for (const block of blocks) {
+    workoutBlockSchema.parse(block)
+    if (block.format === "straight") continue
+    if (
+      (block.format === "superset" && block.exerciseIds.length !== 2) ||
+      (block.format === "circuit" &&
+        ![3, 4].includes(block.exerciseIds.length)) ||
+      block.exerciseIds.some((id) => setsByExercise.get(id) !== block.rounds)
+    )
+      throw new Error("Edited block has an invalid station or round count.")
+  }
+}
+
 export function editOnDemandWorkoutOperation(
   database: WorkoutDatabase,
   raw: z.infer<typeof editOnDemandWorkoutInputSchema>
@@ -316,23 +448,27 @@ export function editOnDemandWorkoutOperation(
     let next = rows.filter(
       (r) => input.action.kind !== "remove" || r.id !== target.id
     )
+    let replacementId: string | undefined
     if (input.action.kind === "swap") {
+      const { replacementExerciseId } = input.action
       const replacement = preview.alternatives[target.id]?.find(
-        (e) =>
-          e.id ===
-          (input.action.kind === "swap"
-            ? input.action.replacementExerciseId
-            : "")
+        (e) => e.id === replacementExerciseId
       )
       if (!replacement)
         throw new Error("Replacement does not meet this workout's constraints.")
+      replacementId = replacement.id
+      const timed = target.target?.kind === "duration"
+      const bodyweight =
+        timed || replacement.equipment.every((item) => item === "bodyweight")
       const history = workoutHistory(database)
       const load = suggestLoad({
-        baselineKg: onDemandWorkoutLoadEstimates[replacement.name],
+        baselineKg: bodyweight
+          ? 0
+          : onDemandWorkoutLoadEstimates[replacement.name],
         repRange: target.repRange,
         rirTarget: target.rirTarget,
         units: preview.units,
-        history: history.latest.get(replacement.id),
+        history: bodyweight ? null : history.latest.get(replacement.id),
       })
       next = next.map((r) =>
         r.id === target.id
@@ -343,34 +479,59 @@ export function editOnDemandWorkoutOperation(
               loadHistoryAt: load.loadHistoryAt
                 ? new Date(load.loadHistoryAt)
                 : null,
-              coachNote: `Use controlled repetitions and stop at the prescribed RIR.${replacement.equipment.includes("dumbbell") ? " Enter the weight of one dumbbell." : ""}`,
+              coachNote: timed
+                ? `Hold a steady position and keep breathing throughout the hold.${replacement.unilateral ? " Complete both sides." : ""}`
+                : `Use controlled repetitions and stop at the prescribed RIR.${replacement.unilateral ? " Complete both sides." : ""}${replacement.equipment.includes("dumbbell") ? " Enter the weight of one dumbbell." : ""}`,
             }
           : r
       )
     }
-    const catalog = tx.select().from(exercise).all()
-    next.sort(
-      (a, b) =>
-        Number(
-          catalog.find((e) => e.id === a.exerciseId)?.movement === "isolation"
-        ) -
-          Number(
-            catalog.find((e) => e.id === b.exerciseId)?.movement === "isolation"
-          ) || a.orderIndex - b.orderIndex
+    const catalog = new Map(
+      tx
+        .select()
+        .from(exercise)
+        .all()
+        .map((entry) => [entry.id, entry])
     )
-    const duration = estimateOnDemandWorkoutDuration(next)
+    const blocks = preview.blocks
+      ? editWorkoutBlocks(preview.blocks, target.exerciseId, replacementId)
+      : null
+    if (blocks) validateEditedBlocks(blocks, next)
+    else
+      next.sort(
+        (a, b) =>
+          Number(catalog.get(a.exerciseId)?.movement === "isolation") -
+            Number(catalog.get(b.exerciseId)?.movement === "isolation") ||
+          a.orderIndex - b.orderIndex
+      )
+    if (
+      next.length > 12 ||
+      next.reduce((total, row) => total + row.sets, 0) > 40
+    )
+      throw new Error(
+        "Edited workout exceeds the exercise or working set limit."
+      )
+    const duration = estimateOnDemandWorkoutDuration(
+      next.map((row) => ({
+        ...row,
+        unilateral: catalog.get(row.exerciseId)?.unilateral,
+      })),
+      blocks
+    )
     if (duration > preview.constraints.timeMinutes * 60)
       throw new Error("Edited workout exceeds the time budget.")
     const revision = tx
       .select()
       .from(onDemandWorkoutRevision)
       .where(eq(onDemandWorkoutRevision.id, preview.revisionId))
-      .get()!
+      .get()
+    if (!revision) throw new Error("Workout revision is unavailable.")
     const id = randomUUID()
     tx.insert(onDemandWorkoutRevision)
       .values({
         ...revision,
         id,
+        blocks,
         revisionNumber: revision.revisionNumber + 1,
         estimatedDurationSeconds: duration,
         editKind: "preview_edit",
@@ -429,6 +590,7 @@ export function getWorkoutRunOperation(
     weightKg: s.weightKg,
     reps: s.reps,
     rirActual: s.rirActual ?? 0,
+    ...(s.durationSeconds !== null && { durationSeconds: s.durationSeconds }),
     loggedAt: s.loggedAt,
   }))
   const history = workoutHistory(database)
@@ -460,16 +622,30 @@ export function getWorkoutRunOperation(
       completedAt: log.completedAt,
       persistedSets,
       snapshot,
+      ...(snapshot.version === 2 && {
+        blocks: snapshot.blocks,
+        effort: snapshot.effort,
+      }),
       exercises: rows.map(({ p, exercise: ex }) => {
         const target = snapshot.exercises.find(
           (e) => e.onDemandWorkoutExerciseId === p.id
         )!
-        const prior = history.latest.get(ex.id)
+        const prescriptionTarget =
+          snapshot.version === 2
+            ? snapshot.exercises.find(
+                (entry) => entry.onDemandWorkoutExerciseId === p.id
+              )?.target
+            : undefined
+        const prior =
+          prescriptionTarget?.kind === "duration"
+            ? null
+            : history.latest.get(ex.id)
         return {
           exercise: ex,
           prescription: {
             ...p,
             ...target,
+            target: prescriptionTarget,
             ref: { kind: "on_demand_workout", onDemandWorkoutExerciseId: p.id },
           },
           priorPerformance: prior
@@ -621,17 +797,24 @@ export function startWorkoutOperation(
     if (
       snapshot.revisionId !== revision.id ||
       snapshot.title !== revision.title ||
-      rows.length !== snapshot.exercises.length
+      rows.length !== snapshot.exercises.length ||
+      (snapshot.version === 2
+        ? !isDeepStrictEqual(snapshot.blocks, revision.blocks) ||
+          snapshot.effort !== revision.constraints.effort
+        : revision.blocks !== null)
     )
       throw new Error("Run snapshot conflicts with the saved revision.")
     rows.forEach((r, i) => {
       const e = snapshot.exercises[i]
+      const target =
+        snapshot.version === 2 ? snapshot.exercises[i].target : undefined
       if (
         r.userId !== null ||
         e.onDemandWorkoutExerciseId !== r.id ||
         e.exerciseId !== r.exerciseId ||
         e.sets !== r.sets ||
         e.repRange !== r.repRange ||
+        !isDeepStrictEqual(target ?? null, r.target) ||
         e.rirTarget !== r.rirTarget ||
         e.restSeconds !== r.restSeconds ||
         e.coachNote !== r.coachNote
@@ -640,7 +823,9 @@ export function startWorkoutOperation(
       if (e.loadHistoryAt) validateWorkoutTimestamp(new Date(e.loadHistoryAt))
       if (
         (e.loadBasis === "history" && !e.loadHistoryAt) ||
-        (e.loadBasis === "bodyweight" && e.loadKg !== 0)
+        (e.loadBasis === "bodyweight" && e.loadKg !== 0) ||
+        (target?.kind === "duration" &&
+          (e.loadBasis !== "bodyweight" || e.loadHistoryAt !== null))
       )
         throw new Error("Invalid load provenance.")
     })

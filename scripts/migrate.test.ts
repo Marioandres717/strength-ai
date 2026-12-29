@@ -12,15 +12,23 @@ import { join, resolve } from "node:path"
 import Database from "better-sqlite3"
 import { drizzle } from "drizzle-orm/better-sqlite3"
 import { afterEach, describe, expect, it } from "vitest"
+import { eq } from "drizzle-orm"
 import * as schema from "../lib/schema"
 import { migrateWorkoutDatabase } from "./migrate"
+import {
+  getOnDemandWorkoutOperation,
+  getWorkoutRunOperation,
+  startWorkoutOperation,
+} from "../lib/onDemandWorkouts.server"
+import { logSetOperation } from "../src/functions/logSet.server"
+import type { OnDemandWorkoutRunSnapshotV1 } from "../src/types/session"
 
 const directories: string[] = []
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true })
 })
-function fixture() {
+function fixture(legacyMigrationCount = 2) {
   const directory = mkdtempSync(join(tmpdir(), "strength-migrate-"))
   directories.push(directory)
   const initial = join(directory, "initial")
@@ -28,14 +36,17 @@ function fixture() {
   const journal = JSON.parse(
     readFileSync(resolve("drizzle/meta/_journal.json"), "utf8")
   ) as { entries: { tag: string }[] }
-  for (const entry of journal.entries.slice(0, 2))
+  for (const entry of journal.entries.slice(0, legacyMigrationCount))
     copyFileSync(
       resolve(`drizzle/${entry.tag}.sql`),
       join(initial, `${entry.tag}.sql`)
     )
   writeFileSync(
     join(initial, "meta/_journal.json"),
-    JSON.stringify({ ...journal, entries: journal.entries.slice(0, 2) })
+    JSON.stringify({
+      ...journal,
+      entries: journal.entries.slice(0, legacyMigrationCount),
+    })
   )
   const path = join(directory, "upgrade.db"),
     sqlite = new Database(path),
@@ -88,7 +99,7 @@ describe("production migration runner", () => {
         reopened
           .prepare("SELECT count(*) AS count FROM __drizzle_migrations")
           .get()
-      ).toEqual({ count: 3 })
+      ).toEqual({ count: 4 })
       expect(reopened.pragma("foreign_keys", { simple: true })).toBe(1)
     } finally {
       reopened.close()
@@ -127,6 +138,143 @@ describe("production migration runner", () => {
       expect(reopened.pragma("foreign_key_check")).toEqual([])
     } finally {
       reopened.close()
+    }
+  })
+
+  it("upgrades saved flat workouts, v1 snapshots, logs and pending v1 starts", () => {
+    const { sqlite, db } = fixture(3)
+    const workoutId = crypto.randomUUID()
+    const revisionId = crypto.randomUUID()
+    const requestId = crypto.randomUUID()
+    const prescriptionId = crypto.randomUUID()
+    const workoutLogId = crypto.randomUUID()
+    const title = "Legacy squat session"
+    const constraints = {
+      focus: "mixed",
+      timeMinutes: 30,
+      equipment: ["barbell"],
+      energy: null,
+      soreness: null,
+    }
+    const snapshot: OnDemandWorkoutRunSnapshotV1 = {
+      version: 1,
+      revisionId,
+      title,
+      units: "kg",
+      loadPolicyVersion: 1,
+      exercises: [
+        {
+          onDemandWorkoutExerciseId: prescriptionId,
+          exerciseId: "ex",
+          sets: 1,
+          repRange: "8-12",
+          loadKg: 42.5,
+          loadBasis: "conservative_estimate",
+          loadHistoryAt: null,
+          rirTarget: 2,
+          restSeconds: 60,
+          coachNote: "Original cue",
+        },
+      ],
+    }
+    try {
+      sqlite
+        .prepare(
+          "INSERT INTO on_demand_workout_generation_request (id, request_hash, input, context, status, quota_day, updated_at) VALUES (?, ?, ?, ?, 'saved', '2023-11-14', 1700000000)"
+        )
+        .run(
+          requestId,
+          requestId,
+          JSON.stringify({ requestId, prompt: title }),
+          JSON.stringify({
+            constraints,
+            profile: { experience: "beginner", units: "kg", directives: "" },
+            library: [],
+            baselines: {},
+            recentHistory: [],
+            nextPlannedSession: null,
+          })
+        )
+      sqlite
+        .prepare(
+          "INSERT INTO on_demand_workout (id, generation_request_id) VALUES (?, ?)"
+        )
+        .run(workoutId, requestId)
+      sqlite
+        .prepare(
+          "INSERT INTO on_demand_workout_revision (id, on_demand_workout_id, revision_number, title, prompt, constraints, focus, estimated_duration_seconds, reasoning, edit_kind) VALUES (?, ?, 1, ?, ?, ?, 'mixed', 348, 'Original rationale', 'generated')"
+        )
+        .run(revisionId, workoutId, title, title, JSON.stringify(constraints))
+      sqlite
+        .prepare(
+          "INSERT INTO on_demand_workout_exercise (id, on_demand_workout_revision_id, exercise_id, order_index, sets, rep_range, load_kg, load_basis, rir_target, rest_seconds, coach_note) VALUES (?, ?, 'ex', 0, 1, '8-12', 42.5, 'conservative_estimate', 2, 60, 'Original cue')"
+        )
+        .run(prescriptionId, revisionId)
+      sqlite
+        .prepare(
+          "INSERT INTO workout_log (id, on_demand_workout_revision_id, run_snapshot, started_at, completed_at) VALUES (?, ?, ?, 1700000000, 1700000100)"
+        )
+        .run(workoutLogId, revisionId, JSON.stringify(snapshot))
+      sqlite
+        .prepare(
+          "INSERT INTO set_log (id, workout_log_id, on_demand_workout_exercise_id, set_number, weight_kg, reps, rir_actual, logged_at) VALUES ('legacy-set', ?, ?, 1, 42.5, 10, 2, 1700000050)"
+        )
+        .run(workoutLogId, prescriptionId)
+
+      migrateWorkoutDatabase(db, sqlite)
+
+      expect(db.select().from(schema.exercise).get()).toMatchObject({
+        measurement: "reps",
+        unilateral: false,
+        onDemandOnly: false,
+      })
+      expect(
+        db
+          .select()
+          .from(schema.setLog)
+          .where(eq(schema.setLog.id, "legacy-set"))
+          .get()
+      ).toMatchObject({
+        durationSeconds: null,
+        reps: 10,
+        rirActual: 2,
+      })
+      expect(getOnDemandWorkoutOperation(db, workoutId).snapshot.version).toBe(
+        1
+      )
+      expect(getWorkoutRunOperation(db, workoutLogId)).toMatchObject({
+        snapshot,
+        persistedSets: [{ setLogId: "legacy-set", reps: 10, rirActual: 2 }],
+      })
+      const offline = startWorkoutOperation(db, {
+        workoutLogId: crypto.randomUUID(),
+        startedAt: new Date(1700000000000).toISOString(),
+        intent: "offline_replay",
+        source: {
+          kind: "on_demand_workout",
+          onDemandWorkoutId: workoutId,
+          onDemandWorkoutRevisionId: revisionId,
+        },
+        onDemandWorkoutRunSnapshot: snapshot,
+      })
+      expect(offline.snapshot).toEqual(snapshot)
+      const legacySet = {
+        workoutLogId: offline.workoutLogId,
+        prescriptionRef: offline.exercises[0].prescription.ref,
+        setNumber: 1,
+        weightKg: 42.5,
+        reps: 10,
+        rirActual: 2,
+        loggedAt: new Date(1700000050000),
+      }
+      const saved = logSetOperation(db, legacySet)
+      expect(logSetOperation(db, legacySet)).toEqual({
+        setLogId: saved.setLogId,
+        alreadyExisted: true,
+      })
+      expect(sqlite.pragma("foreign_key_check")).toEqual([])
+    } finally {
+      sqlite.close()
     }
   })
 })

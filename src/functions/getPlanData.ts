@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { asc, desc, eq } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import { db } from "../../lib/db"
+import type { ExerciseInfo } from "../types/session"
 import type * as schema from "../../lib/schema"
 import {
   exercise,
@@ -11,7 +12,6 @@ import {
   userProfile,
 } from "../../lib/schema"
 import type {
-  SelectExercise,
   SelectPlannedExercise,
   SelectProgram,
   SelectSessionTemplate,
@@ -20,7 +20,7 @@ import type {
 
 export interface PlanSession {
   template: SelectSessionTemplate
-  exercises: { exercise: SelectExercise; planned: SelectPlannedExercise }[]
+  exercises: { exercise: ExerciseInfo; planned: SelectPlannedExercise }[]
 }
 
 export type PlanDataState =

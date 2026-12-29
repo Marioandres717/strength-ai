@@ -2,8 +2,15 @@ import { z } from "zod"
 import type {
   ExerciseInfo,
   SessionExercise,
-  OnDemandWorkoutRunSnapshotV1,
+  OnDemandWorkoutRunSnapshot,
 } from "./session"
+import {
+  exerciseTargetSchema,
+  workoutBlockSchema,
+  workoutEffortSchema,
+  type WorkoutBlock,
+  type WorkoutEffort,
+} from "./workout-blocks"
 
 const focusSchema = z.enum(["strength", "hypertrophy", "mixed"])
 export const constraintsSchema = z.object({
@@ -12,6 +19,7 @@ export const constraintsSchema = z.object({
   focus: focusSchema,
   energy: z.number().int().min(1).max(5).nullable(),
   soreness: z.string().max(500).nullable(),
+  effort: workoutEffortSchema.optional(),
 })
 export type ResolvedOnDemandWorkoutConstraints = z.infer<
   typeof constraintsSchema
@@ -27,6 +35,7 @@ export const generateOnDemandWorkoutInputSchema = z.object({
   focus: focusSchema.optional(),
   energy: z.number().int().min(1).max(5).optional(),
   soreness: z.string().max(500).optional(),
+  effort: workoutEffortSchema.optional(),
   experience: z.enum(["beginner", "intermediate", "advanced"]).optional(),
   units: z.enum(["kg", "lbs"]).optional(),
   regenerateFromId: z.uuid().optional(),
@@ -80,10 +89,11 @@ export interface OnDemandWorkoutPreview {
   units: "kg" | "lbs"
   exercises: SessionExercise[]
   alternatives: Record<string, ExerciseInfo[]>
-  snapshot: OnDemandWorkoutRunSnapshotV1
+  snapshot: OnDemandWorkoutRunSnapshot
+  blocks?: WorkoutBlock[]
 }
 
-interface OnDemandWorkoutLibraryItem {
+export interface OnDemandWorkoutLibraryItem {
   id: string
   revisionId: string
   title: string
@@ -93,6 +103,8 @@ interface OnDemandWorkoutLibraryItem {
   createdAt: string
   completedRunIds?: string[]
   timesCompleted: number
+  blocks?: WorkoutBlock[]
+  effort?: WorkoutEffort
 }
 export interface OnDemandWorkoutLibraryPage {
   items: OnDemandWorkoutLibraryItem[]
@@ -138,30 +150,52 @@ export const prescriptionRefSchema = z.discriminatedUnion("kind", [
     onDemandWorkoutExerciseId: z.string().min(1),
   }),
 ])
-export const snapshotSchema = z.object({
-  version: z.literal(1),
+const snapshotExerciseSchema = z.object({
+  onDemandWorkoutExerciseId: z.uuid(),
+  exerciseId: z.string().min(1),
+  sets: z.number().int().min(1).max(10),
+  repRange: z.string().regex(/^([1-9][0-9]?|100)-([1-9][0-9]?|100)$/),
+  loadKg: z.number().min(0).max(500),
+  loadBasis: z.enum(["history", "conservative_estimate", "bodyweight"]),
+  loadHistoryAt: z.iso.datetime({ offset: true }).nullable(),
+  rirTarget: z.number().int().min(0).max(5),
+  restSeconds: z.number().int().min(30).max(600),
+  coachNote: z.string().max(400),
+})
+const snapshotBaseSchema = z.object({
   revisionId: z.uuid(),
   title: z.string().min(1).max(100),
   units: z.enum(["kg", "lbs"]),
   loadPolicyVersion: z.literal(1),
-  exercises: z
-    .array(
-      z.object({
-        onDemandWorkoutExerciseId: z.uuid(),
-        exerciseId: z.string().min(1),
-        sets: z.number().int().min(1).max(10),
-        repRange: z.string().regex(/^([1-9][0-9]?|100)-([1-9][0-9]?|100)$/),
-        loadKg: z.number().min(0).max(500),
-        loadBasis: z.enum(["history", "conservative_estimate", "bodyweight"]),
-        loadHistoryAt: z.iso.datetime({ offset: true }).nullable(),
-        rirTarget: z.number().int().min(0).max(5),
-        restSeconds: z.number().int().min(30).max(600),
-        coachNote: z.string().max(400),
-      })
-    )
-    .min(1)
-    .max(12),
 })
+export const snapshotSchema = z.discriminatedUnion("version", [
+  snapshotBaseSchema.extend({
+    version: z.literal(1),
+    exercises: z.array(snapshotExerciseSchema).min(1).max(12),
+  }),
+  snapshotBaseSchema.extend({
+    version: z.literal(2),
+    blocks: z.array(workoutBlockSchema).min(1).max(12),
+    effort: workoutEffortSchema,
+    exercises: z
+      .array(
+        snapshotExerciseSchema
+          .extend({
+            repRange: z.string().max(30),
+            restSeconds: z.number().int().min(0).max(600),
+            target: exerciseTargetSchema.optional(),
+          })
+          .refine(
+            (exercise) =>
+              exercise.target?.kind === "duration" ||
+              snapshotExerciseSchema.shape.repRange.safeParse(exercise.repRange)
+                .success
+          )
+      )
+      .min(1)
+      .max(12),
+  }),
+])
 
 export const startWorkoutInputSchema = z.object({
   workoutLogId: z.uuid(),

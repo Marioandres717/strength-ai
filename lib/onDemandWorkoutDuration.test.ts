@@ -14,6 +14,41 @@ describe("on-demand workout policies", () => {
       ])
     ).toBe(300 + 80 + 120 + 24 + 60)
   })
+  it("uses upper-end reps and holds, both sides, station transitions and round recovery", () => {
+    const duration = estimateOnDemandWorkoutDuration(
+      [
+        {
+          exerciseId: "plank",
+          sets: 2,
+          repRange: "",
+          restSeconds: 120,
+          target: { kind: "duration", minSeconds: 45, maxSeconds: 60 },
+        },
+        {
+          exerciseId: "lunge",
+          sets: 2,
+          repRange: "8-10",
+          restSeconds: 120,
+          unilateral: true,
+        },
+        { exerciseId: "crunch", sets: 2, repRange: "8-10", restSeconds: 120 },
+      ],
+      [
+        {
+          id: "core",
+          orderIndex: 0,
+          title: "Circuit",
+          format: "circuit",
+          purpose: "finisher",
+          exerciseIds: ["lunge", "crunch", "plank"],
+          rounds: 2,
+          transitionSeconds: 15,
+          recoverySeconds: 45,
+        },
+      ]
+    )
+    expect(duration).toBe(300 + 2 * (60 + 80 + 40) + 4 * 15 + 45)
+  })
   it("uses median working load and reduces stale/under-target history only once", () => {
     const history = {
       workoutLogId: "run",

@@ -534,6 +534,7 @@ describe("Ollama HTTP integration", () => {
           focus: "hypertrophy",
           energy: null,
           soreness: null,
+          effort: "moderate",
         },
         estimatedDurationSeconds: 500,
         exercises: [
@@ -541,6 +542,7 @@ describe("Ollama HTTP integration", () => {
             exerciseId: outcome === "invalid" ? "invented" : chest.id,
             sets: 2,
             repRange: "8-12",
+            target: { kind: "reps", min: 8, max: 12 },
             loadKg: 0,
             rirTarget: 2,
             restSeconds: 60,
@@ -550,6 +552,7 @@ describe("Ollama HTTP integration", () => {
             exerciseId: biceps.id,
             sets: 2,
             repRange: "8-12",
+            target: { kind: "reps", min: 8, max: 12 },
             loadKg: 0,
             rirTarget: 2,
             restSeconds: 60,
@@ -565,6 +568,23 @@ describe("Ollama HTTP integration", () => {
               title: workout.title,
               reasoning: workout.reasoning,
               exercises,
+              blocks: exercises.length
+                ? [
+                    {
+                      id: "main",
+                      orderIndex: 0,
+                      title: "Chest and biceps",
+                      purpose: "accessory",
+                      format: "straight",
+                      exerciseIds: exercises.map(
+                        ({ exerciseId }) => exerciseId
+                      ),
+                      rounds: 1,
+                      transitionSeconds: 60,
+                      recoverySeconds: 0,
+                    },
+                  ]
+                : [],
             }),
           },
         })
@@ -738,13 +758,28 @@ describe("Ollama HTTP integration", () => {
                 focus: "mixed",
                 energy: null,
                 soreness: null,
+                effort: "moderate",
               },
               estimatedDurationSeconds: 300,
+              blocks: [
+                {
+                  id: "main",
+                  orderIndex: 0,
+                  title: "Straight sets",
+                  purpose: "primary",
+                  format: "straight",
+                  exerciseIds: [exercise.id],
+                  rounds: 1,
+                  transitionSeconds: 60,
+                  recoverySeconds: 0,
+                },
+              ],
               exercises: [
                 {
                   exerciseId: exercise.id,
                   sets: 1,
                   repRange: "8-12",
+                  target: { kind: "reps", min: 8, max: 12 },
                   loadKg: 500,
                   rirTarget: 2,
                   restSeconds: 60,

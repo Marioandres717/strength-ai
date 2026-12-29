@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start"
 import { asc, desc, eq, and, inArray } from "drizzle-orm"
 import { db } from "../../lib/db"
+import type { ExerciseInfo } from "../types/session"
 import {
   userProfile,
   program,
@@ -15,13 +16,12 @@ import type {
   SelectProgram,
   SelectSessionTemplate,
   SelectPlannedExercise,
-  SelectExercise,
   SelectWorkoutLog,
 } from "../../lib/schema"
 
 export interface SessionWithExercises {
   template: SelectSessionTemplate
-  exercises: { exercise: SelectExercise; planned: SelectPlannedExercise }[]
+  exercises: { exercise: ExerciseInfo; planned: SelectPlannedExercise }[]
   workoutLog: SelectWorkoutLog | null
   hasLoggedSets?: boolean
 }

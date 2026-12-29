@@ -1,6 +1,8 @@
 import type { InsertExercise } from "../lib/schema"
 
-export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
+type CatalogEntry = Omit<InsertExercise, "id">
+
+const scheduledExercises: CatalogEntry[] = [
   // Squat
   {
     name: "Back Squat",
@@ -28,6 +30,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Reverse Lunge",
+    unilateral: true,
     movement: "squat",
     primaryMuscles: ["quadriceps", "glutes"],
     equipment: ["bodyweight"],
@@ -46,6 +49,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Bulgarian Split Squat",
+    unilateral: true,
     movement: "squat",
     primaryMuscles: ["quadriceps", "glutes"],
     equipment: ["dumbbell", "bench"],
@@ -72,6 +76,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Kickstand Dumbbell Romanian Deadlift",
+    unilateral: true,
     movement: "hinge",
     primaryMuscles: ["hamstrings", "glutes"],
     equipment: ["dumbbell"],
@@ -84,6 +89,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Single-Leg Glute Bridge",
+    unilateral: true,
     movement: "hinge",
     primaryMuscles: ["glutes"],
     equipment: ["bodyweight"],
@@ -178,6 +184,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "One-Arm Dumbbell Row",
+    unilateral: true,
     movement: "pull",
     primaryMuscles: ["lats", "rhomboids", "biceps"],
     equipment: ["dumbbell"],
@@ -222,6 +229,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Dead Bug",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals"],
     equipment: ["bodyweight"],
@@ -240,6 +248,7 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Bicycle Crunch",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals", "obliques"],
     equipment: ["bodyweight"],
@@ -252,24 +261,28 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
   },
   {
     name: "Heel Tap",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals", "obliques"],
     equipment: ["bodyweight"],
   },
   {
     name: "Bird Dog",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals"],
     equipment: ["bodyweight"],
   },
   {
     name: "Pallof Press",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals", "obliques"],
     equipment: ["cable machine"],
   },
   {
     name: "Cable Woodchop",
+    unilateral: true,
     movement: "isolation",
     primaryMuscles: ["abdominals", "obliques"],
     equipment: ["cable machine"],
@@ -336,4 +349,182 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     primaryMuscles: ["rear delts", "rhomboids"],
     equipment: ["dumbbell"],
   },
+]
+
+const onDemandExercises: CatalogEntry[] = [
+  {
+    name: "Pec Deck Fly",
+    movement: "isolation",
+    primaryMuscles: ["chest"],
+    equipment: ["pec deck machine"],
+  },
+  {
+    name: "Incline Cable Fly",
+    movement: "isolation",
+    primaryMuscles: ["upper chest"],
+    equipment: ["cable machine", "bench"],
+  },
+  {
+    name: "Dumbbell Bench Press",
+    movement: "push",
+    primaryMuscles: ["chest", "triceps", "front delts"],
+    equipment: ["dumbbell", "bench"],
+  },
+  {
+    name: "Chest-Supported Dumbbell Row",
+    movement: "pull",
+    primaryMuscles: ["lats", "rhomboids", "biceps"],
+    equipment: ["dumbbell", "bench"],
+  },
+  {
+    name: "Wide-Grip Lat Pulldown",
+    movement: "pull",
+    primaryMuscles: ["lats", "biceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Close-Grip Cable Row",
+    movement: "pull",
+    primaryMuscles: ["lats", "rhomboids", "biceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "EZ-Bar Curl",
+    movement: "isolation",
+    primaryMuscles: ["biceps", "brachialis"],
+    equipment: ["ez bar"],
+  },
+  {
+    name: "Incline Dumbbell Curl",
+    movement: "isolation",
+    primaryMuscles: ["biceps"],
+    equipment: ["dumbbell", "bench"],
+  },
+  {
+    name: "Cable Curl",
+    movement: "isolation",
+    primaryMuscles: ["biceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Preacher Curl",
+    movement: "isolation",
+    primaryMuscles: ["biceps"],
+    equipment: ["ez bar", "preacher bench"],
+  },
+  {
+    name: "Reverse Pec Deck",
+    movement: "isolation",
+    primaryMuscles: ["rear delts", "rhomboids"],
+    equipment: ["pec deck machine"],
+  },
+  {
+    name: "Cable Lateral Raise",
+    movement: "isolation",
+    primaryMuscles: ["lateral delts"],
+    equipment: ["cable machine"],
+    unilateral: true,
+  },
+  {
+    name: "Seated Dumbbell Shoulder Press",
+    movement: "push",
+    primaryMuscles: ["front delts", "triceps"],
+    equipment: ["dumbbell", "bench"],
+  },
+  {
+    name: "Close-Grip Bench Press",
+    movement: "push",
+    primaryMuscles: ["triceps", "chest", "front delts"],
+    equipment: ["barbell", "bench", "rack"],
+  },
+  {
+    name: "Rope Pushdown",
+    movement: "isolation",
+    primaryMuscles: ["triceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Reverse-Grip Pushdown",
+    movement: "isolation",
+    primaryMuscles: ["triceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Overhead Cable Extension",
+    movement: "isolation",
+    primaryMuscles: ["triceps"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Plank",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+    measurement: "duration",
+  },
+  {
+    name: "Side Plank",
+    movement: "isolation",
+    primaryMuscles: ["abdominals", "obliques"],
+    equipment: ["bodyweight"],
+    measurement: "duration",
+    unilateral: true,
+  },
+  {
+    name: "Hollow-Body Hold",
+    movement: "isolation",
+    primaryMuscles: ["abdominals"],
+    equipment: ["bodyweight"],
+    measurement: "duration",
+  },
+  {
+    name: "Dumbbell Walking Lunges",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["dumbbell"],
+    unilateral: true,
+  },
+  {
+    name: "Dumbbell Step-Ups",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["dumbbell", "bench"],
+    unilateral: true,
+  },
+  {
+    name: "Hack Squat",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["hack squat machine"],
+  },
+  {
+    name: "Seated Leg Curl",
+    movement: "isolation",
+    primaryMuscles: ["hamstrings"],
+    equipment: ["seated leg curl machine"],
+  },
+  {
+    name: "Cable Pull-Through",
+    movement: "hinge",
+    primaryMuscles: ["glutes", "hamstrings"],
+    equipment: ["cable machine"],
+  },
+  {
+    name: "Seated Calf Raise",
+    movement: "isolation",
+    primaryMuscles: ["calves"],
+    equipment: ["seated calf raise machine"],
+  },
+  {
+    name: "Wall Sit",
+    movement: "isolation",
+    primaryMuscles: ["quadriceps"],
+    equipment: ["bodyweight"],
+    measurement: "duration",
+  },
+]
+
+export const exercises = [
+  ...scheduledExercises,
+  ...onDemandExercises.map((entry) => ({ ...entry, onDemandOnly: true })),
 ]

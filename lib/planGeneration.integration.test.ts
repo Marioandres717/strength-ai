@@ -131,4 +131,20 @@ describe("optional plan generation", () => {
     expect(db.select().from(userProfile).get()?.id).toBe(result.profileId)
     expect(db.select().from(program).get()?.id).toBe(result.programId)
   })
+
+  it("excludes on-demand-only exercises from the scheduled plan catalog", async () => {
+    const context = makeContext()
+    context.insertExercise({
+      name: "Plank",
+      equipment: ["bodyweight"],
+      measurement: "duration",
+      onDemandOnly: true,
+    })
+    await generateAndSavePlan(context.db, setup, (input) => {
+      expect(input.exerciseLibrary.map(({ name }) => name)).toEqual([
+        "Back Squat",
+      ])
+      return Promise.resolve(plan)
+    })
+  })
 })

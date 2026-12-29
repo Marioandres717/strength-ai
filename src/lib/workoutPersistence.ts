@@ -22,7 +22,10 @@ import { getFeedbackDataFn } from "../functions/getFeedbackData"
 import type { GetFeedbackDataResult } from "../functions/getFeedbackData"
 import { suggestLoad } from "../../lib/loadSuggestions"
 import { prescriptionId } from "../types/session"
-import { summarizeWorkout } from "./workoutTelemetry"
+import { summarizeOnDemandWorkout, summarizeWorkout } from "./workoutTelemetry"
+import { getRunSequence, sessionStepKey } from "../../lib/workoutSequence"
+import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
+import type { SavedHoldTimer } from "./holdTimer"
 
 export interface SetCommit {
   prescriptionRef: PrescriptionRef
@@ -30,6 +33,7 @@ export interface SetCommit {
   weightKg: number
   reps: number
   rirActual: number
+  durationSeconds?: number | null
   loggedAt: Date
 }
 export interface LocalRun {
@@ -39,6 +43,7 @@ export interface LocalRun {
   completionAcknowledged: boolean
   restDeadline: number | null
   restSeconds: number
+  holdTimer?: SavedHoldTimer | null
   returnTo: "/" | "/on-demand-workouts"
 }
 export interface LocalSet extends Omit<SetCommit, "loggedAt"> {
@@ -64,6 +69,7 @@ export interface OutboxEntry {
   key: string
   command: OutboxCommand
   createdAt: number
+  sequenceIndex?: number
   attempts: number
   retryAt: number
   conflict: string | null
@@ -74,12 +80,18 @@ export interface CachedDefinition {
   cachedAt: number
 }
 
-function queueCommand(tx: IDBTransaction, key: string, command: OutboxCommand) {
+function queueCommand(
+  tx: IDBTransaction,
+  key: string,
+  command: OutboxCommand,
+  sequenceIndex?: number
+) {
   tx.objectStore("outbox").put(
     {
       key,
       command,
       createdAt: Date.now(),
+      sequenceIndex,
       attempts: 0,
       retryAt: 0,
       conflict: null,
@@ -140,6 +152,7 @@ async function refreshLocalLoads(
   const runs = await repositoryAll<LocalRun>("runs"),
     sets = await repositoryAll<LocalSet>("sets")
   const exercises = preview.exercises.map((entry) => {
+    if (entry.prescription.target?.kind === "duration") return entry
     const exId = entry.exercise.id
     const local = runs
       .filter(
@@ -164,6 +177,7 @@ async function refreshLocalLoads(
     const historySets = sets.filter(
       (s) =>
         s.workoutLogId === local.run.workoutLogId &&
+        s.durationSeconds == null &&
         refs.has(prescriptionId(s.prescriptionRef))
     )
     const load = suggestLoad({
@@ -251,11 +265,19 @@ export async function loadLibrary(cursor?: {
           title: p.title,
           promptExcerpt: p.prompt.slice(0, 120),
           focus: p.focus,
+          effort: p.constraints.effort,
+          blocks:
+            p.blocks ??
+            (p.snapshot.version === 2 ? p.snapshot.blocks : undefined),
           estimatedDurationSeconds: p.estimatedDurationSeconds,
           createdAt: p.createdAt,
           timesCompleted: 0,
           completedRunIds: [] as string[],
-        })),
+        }))
+        .sort(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+        ),
       tombstoneIds: cached.filter((d) => d.tombstone).map((d) => d.preview.id),
       nextCursor: null,
     }
@@ -341,6 +363,8 @@ export async function cacheRun(run: SessionRun) {
           key
         )
       if (!prior && existing) row.restDeadline = null
+      if (row.holdTimer?.setKey === setKey(s.prescriptionRef, s.setNumber))
+        row.holdTimer = null
     }
     tx.objectStore("runs").put(row, run.workoutLogId)
   })
@@ -372,6 +396,8 @@ export async function startLocalWorkout(
       startedAt,
       exercises: preview.exercises,
       snapshot: preview.snapshot,
+      blocks: preview.blocks,
+      effort: preview.constraints.effort,
     },
     completedAt: null,
     acknowledged: false,
@@ -409,7 +435,10 @@ export async function unfinishedRun(definitionId: string) {
       (a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt)
     )[0]?.run.workoutLogId
 }
-export async function loadRun(id: string, refresh = true): Promise<SessionRun> {
+export async function loadRun(
+  id: string,
+  refresh = true
+): Promise<SessionRun & { holdTimer?: SavedHoldTimer | null }> {
   let local = await repositoryGet<LocalRun>("runs", id)
   if (!local || (refresh && local.acknowledged && navigator.onLine)) {
     try {
@@ -430,7 +459,9 @@ export async function loadRun(id: string, refresh = true): Promise<SessionRun> {
     ...local.run,
     restDeadline: local.restDeadline,
     restSeconds: local.restSeconds,
+    holdTimer: local.holdTimer,
     startedAt: new Date(local.run.startedAt),
+    completedAt: local.completedAt ? new Date(local.completedAt) : null,
     persistedSets: sets.map((s) => ({ ...s, loggedAt: new Date(s.loggedAt) })),
   }
 }
@@ -452,18 +483,35 @@ export async function commitWorkoutSet(
       if (
         existing.weightKg !== entry.weightKg ||
         existing.reps !== entry.reps ||
-        existing.rirActual !== entry.rirActual
+        existing.rirActual !== entry.rirActual ||
+        (existing.durationSeconds ?? null) !== (entry.durationSeconds ?? null)
       )
         throw new Error("Committed set cannot be changed.")
       return
     }
-    const target = run.run.exercises.find(
-      (e) =>
-        setKey(e.prescription.ref, entry.setNumber) ===
-        setKey(entry.prescriptionRef, entry.setNumber)
-    )?.prescription
-    if (!target || entry.setNumber < 1 || entry.setNumber > target.sets)
-      throw new Error("Invalid prescribed set.")
+    const sequence = getRunSequence(run.run)
+    const targetKey = setKey(entry.prescriptionRef, entry.setNumber)
+    const sequenceIndex = sequence.findIndex(
+      (candidate) => sessionStepKey(run.run.exercises, candidate) === targetKey
+    )
+    const step = sequence[sequenceIndex]
+    if (!step) throw new Error("Invalid prescribed set.")
+    const target = run.run.exercises[step.exerciseIndex].prescription.target
+    const duration = entry.durationSeconds
+    if (target?.kind === "duration") {
+      if (
+        duration == null ||
+        !Number.isInteger(duration) ||
+        duration < 1 ||
+        duration > MAX_HOLD_DURATION_SECONDS ||
+        entry.weightKg !== 0 ||
+        entry.reps !== 0 ||
+        entry.rirActual !== 0
+      )
+        throw new Error("Enter a valid hold duration.")
+    } else if (duration != null) {
+      throw new Error("Rep sets do not accept a hold duration.")
+    }
     const set = {
       ...entry,
       workoutLogId: id,
@@ -473,12 +521,19 @@ export async function commitWorkoutSet(
     }
     tx.objectStore("sets").put(set, key)
     const { setLogId: _setId, acknowledged: _ack, ...data } = set
-    queueCommand(tx, key, { kind: "set", data })
+    queueCommand(
+      tx,
+      key,
+      { kind: "set", data },
+      run.run.source.kind === "on_demand_workout" ? sequenceIndex : undefined
+    )
+    const restSeconds = step.recovery?.seconds ?? 0
     tx.objectStore("runs").put(
       {
         ...run,
-        restDeadline: Date.now() + target.restSeconds * 1000,
-        restSeconds: target.restSeconds,
+        restDeadline: restSeconds > 0 ? Date.now() + restSeconds * 1000 : null,
+        restSeconds,
+        holdTimer: null,
       },
       id
     )
@@ -486,6 +541,18 @@ export async function commitWorkoutSet(
   notifySync()
   return key
 }
+export async function saveHoldTimer(id: string, holdTimer: SavedHoldTimer) {
+  await repositoryTransaction(["runs", "sets"], async (tx) => {
+    const runs = tx.objectStore("runs")
+    const run = (await idbRequest(runs.get(id))) as LocalRun | undefined
+    if (!run || run.completedAt) return
+    const alreadyCommitted = await idbRequest(
+      tx.objectStore("sets").getKey(`${id}:${holdTimer.setKey}`)
+    )
+    if (alreadyCommitted === undefined) runs.put({ ...run, holdTimer }, id)
+  })
+}
+
 export async function saveRestDeadline(
   id: string,
   deadline: number | null,
@@ -512,19 +579,22 @@ export async function completeWorkoutLocally(id: string) {
     const sets = (await idbRequest(
       tx.objectStore("sets").getAll()
     )) as LocalSet[]
-    for (const e of run.run.exercises)
-      for (let n = 1; n <= e.prescription.sets; n++)
-        if (
-          !sets.some(
-            (s) =>
-              s.workoutLogId === id &&
-              setKey(s.prescriptionRef, s.setNumber) ===
-                setKey(e.prescription.ref, n)
-          )
-        )
-          throw new Error("Commit every prescribed set first.")
+    const committedKeys = new Set(
+      sets
+        .filter((entry) => entry.workoutLogId === id)
+        .map((entry) => setKey(entry.prescriptionRef, entry.setNumber))
+    )
+    if (
+      getRunSequence(run.run).some(
+        (step) => !committedKeys.has(sessionStepKey(run.run.exercises, step))
+      )
+    )
+      throw new Error("Commit every prescribed set first.")
     const completedAt = new Date().toISOString()
-    tx.objectStore("runs").put({ ...run, completedAt, restDeadline: null }, id)
+    tx.objectStore("runs").put(
+      { ...run, completedAt, restDeadline: null, holdTimer: null },
+      id
+    )
     queueCommand(tx, `${id}:complete`, {
       kind: "complete",
       data: { workoutLogId: id, completedAt },
@@ -558,6 +628,13 @@ export async function loadWorkoutFeedback(
         sets,
         new Date(local.run.startedAt),
         new Date(local.completedAt)
+      ),
+      onDemandSummary: summarizeOnDemandWorkout(
+        local.run.snapshot,
+        sets.map((set) => ({
+          ...set,
+          prescriptionId: prescriptionId(set.prescriptionRef),
+        }))
       ),
     }
   }

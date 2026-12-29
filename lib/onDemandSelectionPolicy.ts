@@ -21,7 +21,7 @@ const groups = {
   biceps: { words: /\b(?:biceps?|bis)\b/gi, tags: ["biceps", "brachialis"] },
   triceps: { words: /\b(?:triceps?|tris)\b/gi, tags: ["triceps"] },
   legs: {
-    words: /\b(?:legs?|lower body)\b/gi,
+    words: /\b(?:legs?(?!\s+(?:press|curl|extension|raise))|lower[- ]body)\b/gi,
     tags: ["quadriceps", "quads", "hamstrings", "glutes", "calves"],
   },
   quadriceps: {
@@ -34,7 +34,7 @@ const groups = {
 } as const
 type Group = keyof typeof groups
 
-const movementPatterns = [
+const legacyMovementPatterns = [
   {
     label: "horizontal press",
     request: /\bhorizontal press(?:es)?\b/i,
@@ -60,10 +60,27 @@ const movementPatterns = [
     names: /\b(?:deadlift|good morning|pull-through)\b/i,
   },
 ] as const
+
+const movementPatterns = [
+  ...legacyMovementPatterns,
+  {
+    label: "leg press",
+    request: /\bleg press(?:es)?\b/i,
+    movement: "squat",
+    names: /\bleg press\b/i,
+  },
+  {
+    label: "deadlift",
+    request: /\bdeadlifts?\b/i,
+    movement: "hinge",
+    names: /\bdeadlifts?\b/i,
+  },
+] as const
 type MovementPattern = (typeof movementPatterns)[number]
 
 function requestedMovements(
-  input: GenerateOnDemandWorkoutInput
+  input: GenerateOnDemandWorkoutInput,
+  structured = true
 ): MovementPattern[] {
   // Recognize movement requirements in explicit inclusion clauses, keeping
   // unrelated mentions in notes or exclusions out of the required list.
@@ -76,8 +93,8 @@ function requestedMovements(
     ([, clause]) =>
       clause.split(/\b(?:no|not|without|avoid|exclude|skip|except)\b/i)[0]
   )
-  return movementPatterns.filter(({ request }) =>
-    requested.some((clause) => request.test(clause))
+  return (structured ? movementPatterns : legacyMovementPatterns).filter(
+    ({ request }) => requested.some((clause) => request.test(clause))
   )
 }
 
@@ -87,6 +104,29 @@ function matchesMovement(
 ): boolean {
   return (
     exercise.movement === pattern.movement && pattern.names.test(exercise.name)
+  )
+}
+
+function excludedMovements(
+  input: GenerateOnDemandWorkoutInput
+): MovementPattern[] {
+  const request = `${input.prompt}. ${input.tweak ?? ""}`.replace(/[‘’]/g, "'")
+  const exclusions = request.matchAll(
+    /\b(?:no|without|avoid|exclude|skip|never|don't|do not)\s+([^.!?;]+)/gi
+  )
+  const clauses = Array.from(
+    exclusions,
+    ([, clause]) =>
+      clause
+        .replace(/^(?:include|use|do|add|perform)\s+/i, "")
+        .split(/,|\b(?:but|however|include|instead|use)\b/i)[0]
+  ).flatMap((clause) =>
+    clause
+      .split(/\b(?:and|or)\b/i)
+      .map((part) => part.trim().replace(/^any\s+/i, ""))
+  )
+  return movementPatterns.filter(({ request }) =>
+    clauses.some((clause) => request.exec(clause)?.index === 0)
   )
 }
 
@@ -116,12 +156,17 @@ export function usesRequiredEquipment(
 
 function recognized(
   text: string,
-  soreness = false
+  soreness = false,
+  structured = true
 ): { included: Group[]; excluded: Group[] } {
   const included: Group[] = [],
     excluded: Group[] = []
   for (const group of Object.keys(groups) as Group[]) {
-    for (const match of text.matchAll(groups[group].words)) {
+    const words =
+      !structured && group === "legs"
+        ? /\b(?:legs?|lower body)\b/gi
+        : groups[group].words
+    for (const match of text.matchAll(words)) {
       const prefix =
         text
           .slice(Math.max(0, match.index - 60), match.index)
@@ -135,6 +180,14 @@ function recognized(
         )
         .toLowerCase()
       if (group === "back" && /^\s+(?:into|to|from)\b/.test(suffix)) continue
+      if (
+        structured &&
+        !soreness &&
+        /^(?:-supported|\s+(?:curls?|extensions?|pushdowns?|flies|fly)\b)/.test(
+          suffix
+        )
+      )
+        continue
       if (
         soreness &&
         /^\s*(?:are|is|feel|feels|feeling)?\s*(?:tired|tight|weak|stiff)/.test(
@@ -163,15 +216,28 @@ function recognized(
   }
 }
 
-function matches(exercise: ExerciseInfo, group: Group): boolean {
-  return exercise.primaryMuscles.some((muscle) =>
+export function matches(
+  exercise: ExerciseInfo,
+  group: Group,
+  direct = false
+): boolean {
+  return (
+    direct ? exercise.primaryMuscles.slice(0, 1) : exercise.primaryMuscles
+  ).some((muscle) =>
     groups[group].tags.some((tag) => muscle.toLowerCase().includes(tag))
   )
 }
 
-export function selectionRequirements(input: GenerateOnDemandWorkoutInput) {
-  const focus = recognized(`${input.prompt}. ${input.tweak ?? ""}`)
-  const soreness = recognized(input.soreness ?? "", true)
+export function selectionRequirements(
+  input: GenerateOnDemandWorkoutInput,
+  structured = true
+) {
+  const focus = recognized(
+    `${input.prompt}. ${input.tweak ?? ""}`,
+    false,
+    structured
+  )
+  const soreness = recognized(input.soreness ?? "", true, structured)
   return {
     focus: focus.included,
     excluded: focus.excluded,
@@ -179,27 +245,43 @@ export function selectionRequirements(input: GenerateOnDemandWorkoutInput) {
   }
 }
 
+export function relevantExercises(
+  input: GenerateOnDemandWorkoutInput,
+  exercises: ExerciseInfo[]
+): ExerciseInfo[] {
+  const { focus } = selectionRequirements(input)
+  return focus.length
+    ? exercises.filter((entry) =>
+        focus.some((group) => matches(entry, group, true))
+      )
+    : exercises
+}
+
 export function eligibleSelection(
   input: GenerateOnDemandWorkoutInput,
   library: ExerciseInfo[]
 ) {
   const requirements = selectionRequirements(input)
+  const movements = excludedMovements(input)
   return library.filter(
     (exercise) =>
       ![...requirements.sore, ...requirements.excluded].some((group) =>
         matches(exercise, group)
-      )
+      ) && !movements.some((pattern) => matchesMovement(exercise, pattern))
   )
 }
 
 export function selectionAvailabilityErrors(
   input: GenerateOnDemandWorkoutInput,
-  library: ExerciseInfo[]
+  library: ExerciseInfo[],
+  direct = false
 ): string[] {
   const { focus, sore } = selectionRequirements(input)
   const eligible = eligibleSelection(input, library)
   const focusErrors = focus
-    .filter((group) => !eligible.some((exercise) => matches(exercise, group)))
+    .filter(
+      (group) => !eligible.some((exercise) => matches(exercise, group, direct))
+    )
     .map((group) =>
       sore.length && library.some((exercise) => matches(exercise, group))
         ? `Cannot satisfy ${group} focus while avoiding reported soreness (${sore.join(", ")}). Change the focus or wait until soreness resolves.`
@@ -280,23 +362,127 @@ function normalizeExerciseName(text: string): string {
     .trim()
 }
 
+const negationWords =
+  /\b(?:no|not|without|avoid|exclude|excluding|skip|except|never|don['’]t)\b/i
+
+const setCountWords = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+]
+
+export function parseExplicitSetCount(
+  token: string | undefined
+): number | undefined {
+  return token
+    ? Number(token) || setCountWords.indexOf(token) + 1 || undefined
+    : undefined
+}
+
+export function excludedEquipment(
+  input: GenerateOnDemandWorkoutInput,
+  equipment: string[]
+): string[] {
+  const clauses = `${input.prompt}. ${input.tweak ?? ""}`
+    .toLowerCase()
+    .split(/[,.!?;]|\b(?:but|however|with|using|include)\b/)
+  const aliases: Record<string, string> = {
+    "cable machine": "cables?|cable machines?",
+    bodyweight: "body[ -]?weight",
+  }
+  return equipment.filter((key) => {
+    const term =
+      aliases[key] ?? `${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?`
+    const equipmentMention = new RegExp(
+      `\\b(?:${term})(?:\\s+(?:equipment|exercises?|work))?(?=\\s*(?:$|and\\b|or\\b))`
+    )
+    return clauses.some((clause) => {
+      const negation = negationWords.exec(clause)
+      return (
+        negation &&
+        equipmentMention.test(clause.slice(negation.index + negation[0].length))
+      )
+    })
+  })
+}
+
+export function namedExerciseRequests(
+  input: GenerateOnDemandWorkoutInput,
+  library: ExerciseInfo[]
+): { exercise: ExerciseInfo; excluded: boolean; sets?: number }[] {
+  const clauses = `${input.prompt}. ${input.tweak ?? ""}`
+    .replace(/[‘’]/g, "'")
+    .replace(/\b(?:don't|do not)\b/gi, "avoid")
+    .split(/[,.!?;]|\b(?:but|however)\b/)
+  const names = library.map((exercise) => ({
+    exercise,
+    name: normalizeExerciseName(exercise.name),
+  }))
+  const requested = new Map<
+    string,
+    { exercise: ExerciseInfo; excluded: boolean; sets?: number }
+  >()
+  for (const clause of clauses) {
+    const normalized = ` ${normalizeExerciseName(clause)} `
+    const matches = names.filter(({ name }) => normalized.includes(` ${name} `))
+    for (const { name, exercise } of matches) {
+      // A qualified variant can contain another exercise's name.
+      if (
+        matches.some(
+          (other) =>
+            other.name !== name && ` ${other.name} `.includes(` ${name} `)
+        )
+      )
+        continue
+      const index = normalized.indexOf(` ${name} `)
+      const prefix = normalized.slice(0, index + 1)
+      const suffix = normalized.slice(index + name.length + 1)
+      const before =
+        /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?: (?:easy|hard|light|heavy|working))? sets?(?: of)? $/.exec(
+          prefix
+        )
+      const after =
+        /^ (\d+|one|two|three|four|five|six|seven|eight|nine|ten) sets?\b/.exec(
+          suffix
+        )
+      const sets = parseExplicitSetCount(before?.[1] ?? after?.[1])
+      requested.set(exercise.id, {
+        exercise,
+        excluded: negationWords.test(prefix),
+        ...(sets ? { sets } : {}),
+      })
+    }
+  }
+  return [...requested.values()]
+}
+
 export function validateSelection(
   input: GenerateOnDemandWorkoutInput,
   library: ExerciseInfo[],
   exercises: { exerciseId: string; sets: number }[],
-  policy: Pick<
-    OnDemandWorkoutGenerationContext,
-    "selectionPolicyVersion" | "requiredEquipment"
+  policy: Partial<
+    Pick<
+      OnDemandWorkoutGenerationContext,
+      "selectionPolicyVersion" | "requiredEquipment" | "constraints"
+    >
   > = {}
 ): string[] {
-  const { focus, sore, excluded } = selectionRequirements(input)
+  const direct = policy.constraints?.effort !== undefined
+  const { focus, sore, excluded } = selectionRequirements(input, direct)
   const selected = exercises.map((entry) => ({
     ...entry,
     exercise: library.find((item) => item.id === entry.exerciseId),
   }))
   const errors: string[] = []
   const movementRequirements =
-    policy.selectionPolicyVersion === 1 ? [] : requestedMovements(input)
+    policy.selectionPolicyVersion === 1 ? [] : requestedMovements(input, direct)
   for (const pattern of movementRequirements)
     if (
       !selected.some(
@@ -307,7 +493,7 @@ export function validateSelection(
   for (const group of focus)
     if (
       !selected.some(
-        (entry) => entry.exercise && matches(entry.exercise, group)
+        (entry) => entry.exercise && matches(entry.exercise, group, direct)
       )
     )
       errors.push(`Missing exercise directly targeting ${group}.`)
@@ -345,5 +531,28 @@ export function validateSelection(
       errors.push(
         `Exercise ID ${entry.exerciseId} is outside the eligible library.`
       )
+  if (direct) {
+    for (const pattern of excludedMovements(input))
+      if (
+        selected.some(
+          ({ exercise }) => exercise && matchesMovement(exercise, pattern)
+        )
+      )
+        errors.push(`Omit the excluded movement: ${pattern.label}.`)
+    for (const { exercise, excluded, sets } of namedExerciseRequests(
+      input,
+      library
+    )) {
+      const prescription = selected.find(
+        ({ exerciseId }) => exerciseId === exercise.id
+      )
+      if (excluded && prescription)
+        errors.push(`Omit the excluded ${exercise.name}.`)
+      if (!excluded && !prescription)
+        errors.push(`Include the requested ${exercise.name}.`)
+      if (!excluded && prescription && sets && prescription.sets !== sets)
+        errors.push(`Prescribe exactly ${sets} sets of ${exercise.name}.`)
+    }
+  }
   return errors
 }

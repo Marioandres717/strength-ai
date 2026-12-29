@@ -1,4 +1,5 @@
 import type { PrescriptionRef } from "../types/session"
+import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
 import { validateWorkoutTimestamp } from "../../lib/workoutValidation"
 import { randomUUID } from "node:crypto"
 import { and, eq } from "drizzle-orm"
@@ -21,12 +22,36 @@ export interface LogSetInput {
   weightKg: number
   reps: number
   rirActual: number
+  durationSeconds?: number | null
   loggedAt: Date
 }
 
 export interface LogSetResult {
   setLogId: string
   alreadyExisted: boolean
+}
+
+function validateSetMeasurement(input: LogSetInput, timed: boolean): void {
+  if (!timed) {
+    if (input.durationSeconds != null)
+      throw new Error("Invalid set: rep sets require repetitions.")
+    if (!Number.isInteger(input.reps) || input.reps < 1 || input.reps > 100)
+      throw new Error("Invalid rep count. Enter between 1 and 100 repetitions.")
+    return
+  }
+  const duration = input.durationSeconds
+  if (
+    duration == null ||
+    !Number.isInteger(duration) ||
+    duration < 1 ||
+    duration > MAX_HOLD_DURATION_SECONDS ||
+    input.weightKg !== 0 ||
+    input.reps !== 0 ||
+    input.rirActual !== 0
+  )
+    throw new Error(
+      "Invalid hold: enter actual seconds with zero weight, reps and RIR."
+    )
 }
 
 export function logSetOperation(
@@ -72,6 +97,7 @@ export function logSetOperation(
         input.setNumber > prescription.sets
       )
         throw new Error("Set exceeds prescribed count.")
+      validateSetMeasurement(input, prescription.target?.kind === "duration")
       validateWorkoutTimestamp(input.loggedAt, workout.startedAt)
       const existing = tx
         .select()
@@ -89,6 +115,7 @@ export function logSetOperation(
           existing.weightKg !== input.weightKg ||
           existing.reps !== input.reps ||
           existing.rirActual !== input.rirActual ||
+          existing.durationSeconds !== (input.durationSeconds ?? null) ||
           existing.loggedAt.getTime() !==
             Math.floor(input.loggedAt.getTime() / 1000) * 1000
         )
@@ -106,6 +133,7 @@ export function logSetOperation(
           weightKg: input.weightKg,
           reps: input.reps,
           rirActual: input.rirActual,
+          durationSeconds: input.durationSeconds,
           loggedAt: input.loggedAt,
           userId: workout.userId,
         })
@@ -113,6 +141,7 @@ export function logSetOperation(
       return { setLogId: id, alreadyExisted: false }
     }
     if (!workout.sessionTemplateId) throw new Error("Wrong workout source.")
+    validateSetMeasurement(input, false)
     const plannedExerciseId = ref.plannedExerciseId
     if (workout.completedAt !== null) {
       throw new Error(`Workout log ${input.workoutLogId} is already completed.`)

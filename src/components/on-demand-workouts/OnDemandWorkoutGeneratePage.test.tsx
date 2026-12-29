@@ -1,11 +1,21 @@
 ﻿import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "../../test/utils"
+import type {
+  GenerateOnDemandWorkoutInput,
+  GenerationResult,
+} from "../../types/on-demand-workout"
 import { OnDemandWorkoutGeneratePage } from "./OnDemandWorkoutGeneratePage"
+import { intensePreview } from "./onDemandWorkoutPreview.fixture"
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
-  generate: vi.fn(),
+  generate:
+    vi.fn<
+      (input: {
+        data: GenerateOnDemandWorkoutInput
+      }) => Promise<GenerationResult>
+    >(),
   retry: vi.fn(),
 }))
 vi.mock("../../functions/listOnDemandWorkoutGenerations", () => ({
@@ -46,7 +56,7 @@ const recent = [
     onDemandWorkoutId: null,
   },
 ]
-const failed = (requestId: string) => ({
+const failed = (requestId: string): GenerationResult => ({
   status: "failed",
   requestId,
   code: "VALIDATION",
@@ -65,12 +75,82 @@ beforeEach(() => {
 })
 
 describe("on-demand request status", () => {
+  it("infers effort from the prompt and submits a manual override after later edits", async () => {
+    api.generate.mockResolvedValueOnce(failed("submitted"))
+    render(<OnDemandWorkoutGeneratePage />)
+    await screen.findByRole("heading", { name: "Recent requests" })
+    const prompt = screen.getByRole("textbox", {
+      name: "What do you want to train?",
+    })
+
+    expect(screen.getByRole("radio", { name: "Moderate" })).toBeChecked()
+    fireEvent.change(prompt, { target: { value: "Nothing too intense today" } })
+    expect(screen.getByRole("radio", { name: "Moderate" })).toBeChecked()
+    expect(screen.queryByText("From prompt")).not.toBeInTheDocument()
+
+    fireEvent.change(prompt, { target: { value: "Hardcore legs" } })
+    expect(screen.getByRole("radio", { name: "Intense" })).toBeChecked()
+    expect(screen.getByText("From prompt")).toBeVisible()
+
+    fireEvent.click(screen.getByRole("radio", { name: "Intense" }))
+    fireEvent.change(prompt, { target: { value: "Easy legs with dumbbells" } })
+    expect(screen.getByRole("radio", { name: "Intense" })).toBeChecked()
+    expect(screen.queryByText("From prompt")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate workout" }))
+    await waitFor(() =>
+      expect(api.generate.mock.lastCall?.[0].data).toMatchObject({
+        prompt: "Easy legs with dumbbells",
+        effort: "intense",
+      })
+    )
+  })
+
+  it("preserves saved effort for regeneration and follows explicit effort in the tweak", async () => {
+    api.generate.mockResolvedValueOnce(failed("submitted"))
+    render(
+      <OnDemandWorkoutGeneratePage
+        initialPrompt="Easy leg day"
+        initialEffort="hard"
+        regenerateFromId="b556b664-d82f-46a3-99fb-4208ee3096b2"
+      />
+    )
+    await screen.findByRole("heading", { name: "Recent requests" })
+    expect(screen.getByRole("radio", { name: "Hard" })).toBeChecked()
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you want to train?" }),
+      {
+        target: { value: "Hardcore legs with dumbbells" },
+      }
+    )
+    expect(screen.getByRole("radio", { name: "Hard" })).toBeChecked()
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What should change?" }),
+      {
+        target: { value: "Make it moderate" },
+      }
+    )
+    expect(screen.getByRole("radio", { name: "Moderate" })).toBeChecked()
+    expect(screen.getByText("From tweak")).toBeVisible()
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate workout" }))
+    await waitFor(() =>
+      expect(api.generate.mock.lastCall?.[0].data).toMatchObject({
+        regenerateFromId: "b556b664-d82f-46a3-99fb-4208ee3096b2",
+        tweak: "Make it moderate",
+      })
+    )
+    expect(api.generate.mock.lastCall?.[0].data).not.toHaveProperty("effort")
+  })
+
   it("submits a preset with the form overrides and shows the saved preview", async () => {
     api.generate.mockResolvedValueOnce({
       status: "saved",
       requestId: "submitted",
       onDemandWorkoutId: "workout-1",
-      preview: {},
+      preview: intensePreview,
     })
     render(<OnDemandWorkoutGeneratePage />)
     await screen.findByRole("heading", { name: "Recent requests" })

@@ -1,9 +1,10 @@
 import { validateWorkoutTimestamp } from "../../lib/workoutValidation"
+import { buildWorkoutSequence } from "../../lib/workoutSequence"
+import { snapshotSchema } from "../types/on-demand-workout"
 import { and, asc, desc, eq, gt } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import {
   exercise,
-  onDemandWorkoutExercise,
   plannedExercise,
   sessionTemplate,
   setLog,
@@ -78,35 +79,44 @@ export function completeSessionOperation(
         workout.sessionTemplateId ? "planned" : "on_demand_workout"
       )
     ) {
-      if (!workout.onDemandWorkoutRevisionId)
+      if (!workout.onDemandWorkoutRevisionId || !workout.runSnapshot)
         throw new Error("Invalid workout source.")
-      const prescriptions = tx
-        .select()
-        .from(onDemandWorkoutExercise)
-        .where(
-          eq(
-            onDemandWorkoutExercise.onDemandWorkoutRevisionId,
-            workout.onDemandWorkoutRevisionId
-          )
-        )
-        .all()
+      const snapshot = snapshotSchema.parse(workout.runSnapshot)
       const sets = tx
         .select()
         .from(setLog)
         .where(eq(setLog.workoutLogId, workout.id))
         .all()
-      if (!prescriptions.length) throw new Error("Workout has no exercises.")
-      for (const prescription of prescriptions)
-        for (let n = 1; n <= prescription.sets; n++) {
-          if (
-            !sets.some(
-              (s) =>
-                s.onDemandWorkoutExerciseId === prescription.id &&
-                s.setNumber === n
-            )
-          )
-            throw new Error("Workout is incomplete: missing required set.")
-        }
+      const setsByKey = new Map(
+        sets.map((set) => [
+          `${set.onDemandWorkoutExerciseId}:${set.setNumber}`,
+          set,
+        ])
+      )
+      const sequence = buildWorkoutSequence(
+        snapshot.exercises,
+        snapshot.version === 2 ? snapshot.blocks : undefined
+      )
+      if (
+        sequence.length !==
+        snapshot.exercises.reduce((count, exercise) => count + exercise.sets, 0)
+      )
+        throw new Error("Invalid workout sequence.")
+      for (const step of sequence) {
+        const prescription = snapshot.exercises[step.exerciseIndex]
+        const timed =
+          "target" in prescription && prescription.target?.kind === "duration"
+        const saved = setsByKey.get(
+          `${prescription.onDemandWorkoutExerciseId}:${step.setNumber}`
+        )
+        if (
+          !saved ||
+          (timed
+            ? (saved.durationSeconds ?? 0) <= 0
+            : saved.durationSeconds !== null)
+        )
+          throw new Error("Workout is incomplete: missing required set.")
+      }
       tx.update(workoutLog)
         .set({ completedAt })
         .where(eq(workoutLog.id, workout.id))

@@ -26,6 +26,7 @@ export function workoutHistory(
     weightKg: setLog.weightKg,
     reps: setLog.reps,
     rirActual: setLog.rirActual,
+    durationSeconds: setLog.durationSeconds,
     setNumber: setLog.setNumber,
     prescriptionId: setLog.plannedExerciseId,
     loggedAt: setLog.loggedAt,
@@ -65,6 +66,7 @@ export function workoutHistory(
   const latest = new Map<string, LoadHistory>()
   const seen = new Set<string>()
   for (const row of rows) {
+    if (row.durationSeconds !== null) continue
     const key = `${row.workoutLogId}:${row.prescriptionId}:${row.setNumber}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -96,12 +98,16 @@ export function workoutHistory(
         weightKg: number
         reps: number
         rirActual: number | null
-      }
+      } | null
     }
   >()
   for (const r of rows.filter(
     (r) => r.completedAt!.getTime() >= Date.now() - 7 * 86400000
   )) {
+    const representativeSet =
+      r.durationSeconds === null
+        ? { weightKg: r.weightKg, reps: r.reps, rirActual: r.rirActual }
+        : null
     let summary = recent.get(r.workoutLogId)
     if (!summary) {
       summary = {
@@ -112,14 +118,11 @@ export function workoutHistory(
         workingSets: 0,
         fatigue: r.fatigue,
         note: (r.notes ?? "").slice(0, 120),
-        representativeSet: {
-          weightKg: r.weightKg,
-          reps: r.reps,
-          rirActual: r.rirActual,
-        },
+        representativeSet,
       }
       recent.set(r.workoutLogId, summary)
     }
+    summary.representativeSet ??= representativeSet
     summary.muscles = [...new Set([...summary.muscles, ...r.primaryMuscles])]
     summary.exerciseIds = [...new Set([...summary.exerciseIds, r.exerciseId])]
     summary.workingSets++

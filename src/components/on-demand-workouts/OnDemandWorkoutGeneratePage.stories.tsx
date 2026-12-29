@@ -13,6 +13,26 @@ export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 
+export const EffortFromPrompt: Story = {
+  args: {
+    defaults: {
+      timeMinutes: 90,
+      equipment: [
+        "barbell",
+        "dumbbell",
+        "bench",
+        "rack",
+        "cable",
+        "bodyweight",
+      ],
+      experience: "advanced",
+      focus: "hypertrophy",
+      units: "kg",
+    },
+    initialPrompt: "Hardcore chest, biceps and abs",
+  },
+}
+
 export const ProfileDefaults: Story = {
   args: {
     defaults: {
@@ -29,6 +49,7 @@ export const ProfileDefaults: Story = {
 export const Regenerate: Story = {
   args: {
     ...ProfileDefaults.args,
+    initialEffort: "hard",
     regenerateFromId: "b556b664-d82f-46a3-99fb-4208ee3096b2",
   },
 }

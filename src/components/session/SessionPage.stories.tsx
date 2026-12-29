@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { run, sessionExercise } from "../../stories/fixtures"
 import { SessionPage } from "./SessionPage"
+import {
+  fixtureSetsBefore,
+  fixtureStepIndex,
+  structuredRun,
+} from "./structuredSession.fixture"
 const persistedSet = {
   setLogId: "set-1",
   prescriptionRef: sessionExercise.prescription.ref,
@@ -27,6 +32,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Executing: Story = {}
+export const OnDemandSuperset: Story = {
+  args: {
+    loaderData: {
+      ...structuredRun,
+      persistedSets: fixtureSetsBefore(fixtureStepIndex("pushups", 2)),
+    },
+  },
+}
 export const Resting: Story = {
   args: {
     persistence: {

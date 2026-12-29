@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { SelectExercise, SelectPlannedExercise } from "../../lib/schema"
+import type { SelectPlannedExercise } from "../../lib/schema"
+import type { ExerciseInfo } from "../types/session"
 import { useSessionStore } from "./sessionStore"
 import type {
   PersistedLoggedSet,
@@ -27,7 +28,7 @@ function makePlannedExercise(
   }
 }
 
-function makeExercise(overrides?: Partial<SelectExercise>): SelectExercise {
+function makeExercise(overrides?: Partial<ExerciseInfo>): ExerciseInfo {
   return {
     id: "ex-1",
     name: "Squat",
@@ -40,7 +41,7 @@ function makeExercise(overrides?: Partial<SelectExercise>): SelectExercise {
 
 function makeSessionExercise(
   plannedOverrides?: Partial<SelectPlannedExercise>,
-  exerciseOverrides?: Partial<SelectExercise>
+  exerciseOverrides?: Partial<ExerciseInfo>
 ): SessionExercise {
   return {
     prescription: {
@@ -401,6 +402,95 @@ describe("timer controls", () => {
     expect(state.restIntervalId).toBeNull()
     expect(state.phase).toBe("active_set")
     expect(state.currentSetNumber).toBe(2)
+  })
+})
+
+describe("on-demand session blocks", () => {
+  const exercises = ["crunch", "plank", "reverse-crunch"].map(
+    (id, index): SessionExercise => ({
+      ...makeSessionExercise({ sets: 2 }, { id }),
+      prescription: {
+        ...makeSessionExercise({ sets: 2 }).prescription,
+        ref: { kind: "on_demand_workout", onDemandWorkoutExerciseId: id },
+        orderIndex: index,
+        target:
+          id === "plank"
+            ? { kind: "duration", minSeconds: 45, maxSeconds: 60 }
+            : { kind: "reps", min: 8, max: 12 },
+      },
+    })
+  )
+  const payload = makeInitPayload({
+    source: {
+      kind: "on_demand_workout",
+      onDemandWorkoutId: "on-demand",
+      onDemandWorkoutRevisionId: "revision",
+    },
+    exercises,
+    blocks: [
+      {
+        id: "core",
+        orderIndex: 0,
+        title: "Core circuit",
+        purpose: "finisher",
+        format: "circuit",
+        exerciseIds: exercises.map(({ exercise }) => exercise.id),
+        rounds: 2,
+        transitionSeconds: 15,
+        recoverySeconds: 60,
+      },
+    ],
+  })
+
+  afterEach(() => useSessionStore.getState().reset())
+
+  it("resumes round two at the next station after a durable transition", async () => {
+    const persist = makeOnPersist()
+    useSessionStore.getState().initSession(payload)
+    for (const station of [0, 1, 2, 0]) {
+      const state = useSessionStore.getState()
+      expect(state.currentExerciseIndex).toBe(station)
+      await state.commitSet({
+        weightKg: 0,
+        reps: station === 1 ? 0 : 8,
+        rirActual: station === 1 ? 0 : 2,
+        durationSeconds: station === 1 ? 47 : undefined,
+        onPersist: persist,
+      })
+      if (persist.mock.calls.length < 4) {
+        expect(useSessionStore.getState().restSecondsTotal).toBe(
+          station === 2 ? 60 : 15
+        )
+        state.skipRest()
+      }
+    }
+    expect(persist.mock.calls[1][0]).toMatchObject({
+      setNumber: 1,
+      durationSeconds: 47,
+    })
+    const state = useSessionStore.getState()
+    const persistedSets = state.loggedSets.map((entry, index) => ({
+      ...entry,
+      setLogId: `set-${index}`,
+    }))
+    state.initSession({
+      ...payload,
+      persistedSets,
+      restDeadline: state.restDeadline,
+      restSeconds: state.restSecondsTotal,
+    })
+    expect(useSessionStore.getState()).toMatchObject({
+      phase: "resting",
+      currentExerciseIndex: 0,
+      currentSetNumber: 2,
+      restSecondsTotal: 15,
+    })
+    useSessionStore.getState().skipRest()
+    expect(useSessionStore.getState()).toMatchObject({
+      phase: "active_set",
+      currentExerciseIndex: 1,
+      currentSetNumber: 2,
+    })
   })
 })
 

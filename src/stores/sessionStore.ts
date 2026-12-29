@@ -5,8 +5,11 @@ import type {
   PrescriptionRef,
   PersistedSet,
 } from "../types/session"
-import { prescriptionId } from "../types/session"
+import { setKey } from "../types/session"
 import { parseRepRangeLower } from "../../lib/rules"
+import { getRunSequence, sessionStepKey } from "../../lib/workoutSequence"
+import type { WorkoutStep } from "../../lib/workoutSequence"
+import type { SavedHoldTimer } from "../lib/holdTimer"
 export type { SessionExercise } from "../types/session"
 export type SessionPhase = "active_set" | "resting" | "session_complete"
 export type LoggedSetSyncStatus = "pending" | "saved" | "failed"
@@ -16,12 +19,16 @@ export interface LoggedSet {
   weightKg: number
   reps: number
   rirActual: number
+  durationSeconds?: number | null
   loggedAt: Date
   serverSetLogId: string | null
   syncStatus: LoggedSetSyncStatus
 }
 export type PersistedLoggedSet = PersistedSet
-export type SessionInitPayload = SessionRun
+export type SessionInitPayload = SessionRun & {
+  holdTimer?: SavedHoldTimer | null
+}
+type SetValues = Omit<LoggedSet, "serverSetLogId" | "syncStatus">
 
 // ---------------------------------------------------------------------------
 // Store interface
@@ -36,6 +43,9 @@ interface SessionState {
 
   // Exercise list (static after init)
   exercises: SessionExercise[]
+  sequence: WorkoutStep[]
+  currentStepIndex: number
+  initialHoldTimer: SavedHoldTimer | null
 
   // Progress pointers
   currentExerciseIndex: number
@@ -71,14 +81,11 @@ interface SessionState {
     weightKg: number
     reps: number
     rirActual: number
-    onPersist: (
-      entry: Omit<LoggedSet, "serverSetLogId" | "syncStatus">
-    ) => Promise<string>
+    durationSeconds?: number
+    onPersist: (entry: SetValues) => Promise<string>
   }) => Promise<void>
   retryUnsyncedSets: (params: {
-    onPersist: (
-      entry: Omit<LoggedSet, "serverSetLogId" | "syncStatus">
-    ) => Promise<string>
+    onPersist: (entry: SetValues) => Promise<string>
   }) => Promise<boolean>
 
   tickTimer: () => void
@@ -97,7 +104,9 @@ interface SessionState {
 // ---------------------------------------------------------------------------
 
 function seedInputs(exercise: SessionExercise) {
+  const { target } = exercise.prescription
   const lowerReps = (() => {
+    if (target) return target.kind === "reps" ? target.min : 0
     try {
       return parseRepRangeLower(exercise.prescription.repRange)
     } catch {
@@ -111,19 +120,14 @@ function seedInputs(exercise: SessionExercise) {
   }
 }
 
-function toSetKey(prescriptionRef: PrescriptionRef, setNumber: number) {
-  return `${prescriptionRef.kind}:${prescriptionId(prescriptionRef)}:${setNumber}`
-}
-
 function updateLoggedSet(
   loggedSets: LoggedSet[],
   target: Pick<LoggedSet, "prescriptionRef" | "setNumber">,
   updater: (entry: LoggedSet) => LoggedSet
 ) {
   return loggedSets.map((entry) =>
-    toSetKey(entry.prescriptionRef, entry.setNumber) ===
-      toSetKey(target.prescriptionRef, target.setNumber) &&
-    entry.setNumber === target.setNumber
+    setKey(entry.prescriptionRef, entry.setNumber) ===
+    setKey(target.prescriptionRef, target.setNumber)
       ? updater(entry)
       : entry
   )
@@ -132,9 +136,8 @@ function updateLoggedSet(
 function upsertLoggedSet(loggedSets: LoggedSet[], nextEntry: LoggedSet) {
   const existingIndex = loggedSets.findIndex(
     (entry) =>
-      toSetKey(entry.prescriptionRef, entry.setNumber) ===
-        toSetKey(nextEntry.prescriptionRef, nextEntry.setNumber) &&
-      entry.setNumber === nextEntry.setNumber
+      setKey(entry.prescriptionRef, entry.setNumber) ===
+      setKey(nextEntry.prescriptionRef, nextEntry.setNumber)
   )
 
   if (existingIndex === -1) {
@@ -150,7 +153,7 @@ function dedupePersistedSets(persistedSets: PersistedLoggedSet[]) {
   const deduped = new Map<string, PersistedLoggedSet>()
 
   for (const entry of persistedSets) {
-    const key = toSetKey(entry.prescriptionRef, entry.setNumber)
+    const key = setKey(entry.prescriptionRef, entry.setNumber)
     const existing = deduped.get(key)
     if (!existing || entry.loggedAt.getTime() >= existing.loggedAt.getTime()) {
       deduped.set(key, entry)
@@ -161,61 +164,35 @@ function dedupePersistedSets(persistedSets: PersistedLoggedSet[]) {
 }
 
 function findNextUnloggedSet(
+  sequence: WorkoutStep[],
   exercises: SessionExercise[],
   loggedSets: LoggedSet[]
-): { exerciseIndex: number; setNumber: number } | null {
+): number {
   const savedKeys = new Set(
     loggedSets
       .filter((entry) => entry.syncStatus === "saved")
-      .map((entry) => toSetKey(entry.prescriptionRef, entry.setNumber))
+      .map((entry) => setKey(entry.prescriptionRef, entry.setNumber))
   )
-
-  for (const [exerciseIndex, exercise] of exercises.entries()) {
-    for (
-      let setNumber = 1;
-      setNumber <= exercise.prescription.sets;
-      setNumber += 1
-    ) {
-      if (!savedKeys.has(toSetKey(exercise.prescription.ref, setNumber))) {
-        return { exerciseIndex, setNumber }
-      }
-    }
-  }
-
-  return null
+  return sequence.findIndex(
+    (step) => !savedKeys.has(sessionStepKey(exercises, step))
+  )
 }
 
-/** Determine the next state after a rest ends (timer hits 0 or skip). */
-function advanceAfterRest(state: SessionState): Partial<SessionState> {
-  const currentExercise = state.exercises[state.currentExerciseIndex]
-  const isLastSetOfExercise =
-    state.currentSetNumber >= currentExercise.prescription.sets
-  const isLastExercise =
-    state.currentExerciseIndex >= state.exercises.length - 1
-
-  if (!isLastSetOfExercise) {
-    // Next set of same exercise
-    const nextSetNumber = state.currentSetNumber + 1
-    return {
-      phase: "active_set",
-      currentSetNumber: nextSetNumber,
-      ...seedInputs(currentExercise),
-    }
+function advanceToNextSet(state: SessionState): Partial<SessionState> {
+  const index = findNextUnloggedSet(
+    state.sequence,
+    state.exercises,
+    state.loggedSets
+  )
+  const step = state.sequence[index]
+  if (!step) return { phase: "session_complete" }
+  return {
+    phase: "active_set",
+    currentStepIndex: index,
+    currentExerciseIndex: step.exerciseIndex,
+    currentSetNumber: step.setNumber,
+    ...seedInputs(state.exercises[step.exerciseIndex]),
   }
-
-  if (!isLastExercise) {
-    // First set of next exercise
-    const nextExercise = state.exercises[state.currentExerciseIndex + 1]
-    return {
-      phase: "active_set",
-      currentExerciseIndex: state.currentExerciseIndex + 1,
-      currentSetNumber: 1,
-      ...seedInputs(nextExercise),
-    }
-  }
-
-  // Should not happen (session_complete is set before rest starts on final set)
-  return { phase: "session_complete" }
 }
 
 const EMPTY_STATE = {
@@ -228,6 +205,9 @@ const EMPTY_STATE = {
   title: "",
   programName: "",
   exercises: [] as SessionExercise[],
+  sequence: [] as WorkoutStep[],
+  currentStepIndex: 0,
+  initialHoldTimer: null as SavedHoldTimer | null,
   currentExerciseIndex: 0,
   currentSetNumber: 1,
   inputWeight: 0,
@@ -252,7 +232,9 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   ...EMPTY_STATE,
 
   initSession: (payload) => {
-    const firstExercise = payload.exercises[0]
+    const interval = get().restIntervalId
+    if (interval !== null) clearInterval(interval)
+    const sequence = getRunSequence(payload)
     const loggedSets = dedupePersistedSets(payload.persistedSets).map(
       (entry) => ({
         prescriptionRef: entry.prescriptionRef,
@@ -260,38 +242,25 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         weightKg: entry.weightKg,
         reps: entry.reps,
         rirActual: entry.rirActual,
+        durationSeconds: entry.durationSeconds,
         loggedAt: entry.loggedAt,
         serverSetLogId: entry.setLogId,
         syncStatus: "saved" as const,
       })
     )
-    const nextUnloggedSet = findNextUnloggedSet(payload.exercises, loggedSets)
-    const activeExercise =
-      nextUnloggedSet != null
-        ? payload.exercises[nextUnloggedSet.exerciseIndex]
-        : firstExercise
-
+    const nextIndex = findNextUnloggedSet(
+      sequence,
+      payload.exercises,
+      loggedSets
+    )
     const rest =
-      payload.restDeadline &&
-      payload.restDeadline > Date.now() &&
-      nextUnloggedSet
+      payload.restDeadline && payload.restDeadline > Date.now() && nextIndex > 0
         ? payload.restDeadline
         : null
-    const previousIndex = nextUnloggedSet
-      ? nextUnloggedSet.exerciseIndex -
-        (nextUnloggedSet.setNumber === 1 ? 1 : 0)
-      : -1
-    const previousExercise = payload.exercises[previousIndex]
-    const previousSet = previousExercise
-      ? payload.persistedSets.find(
-          (entry) =>
-            prescriptionId(entry.prescriptionRef) ===
-              prescriptionId(previousExercise.prescription.ref) &&
-            entry.setNumber ===
-              (nextUnloggedSet && nextUnloggedSet.setNumber > 1
-                ? nextUnloggedSet.setNumber - 1
-                : previousExercise.prescription.sets)
-        )
+    const index = rest ? nextIndex - 1 : Math.max(0, nextIndex)
+    const current = sequence[index]
+    const activeExercise = current
+      ? payload.exercises[current.exerciseIndex]
       : undefined
     set({
       ...EMPTY_STATE,
@@ -300,61 +269,62 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       title: payload.title,
       programName: payload.programName,
       exercises: payload.exercises,
+      sequence,
+      currentStepIndex: index,
+      initialHoldTimer: payload.holdTimer ?? null,
       startedAt: payload.startedAt,
       loggedSets,
-      phase:
-        rest && previousIndex >= 0
-          ? "resting"
-          : nextUnloggedSet == null
-            ? "session_complete"
-            : "active_set",
+      phase: rest
+        ? "resting"
+        : nextIndex < 0
+          ? "session_complete"
+          : "active_set",
       restDeadline: rest,
       restSecondsTotal: payload.restSeconds ?? 0,
       restSecondsRemaining: rest ? Math.ceil((rest - Date.now()) / 1000) : 0,
       restIntervalId: rest ? setInterval(() => get().tickTimer(), 1000) : null,
-      currentExerciseIndex:
-        rest && previousIndex >= 0
-          ? previousIndex
-          : (nextUnloggedSet?.exerciseIndex ?? 0),
-      currentSetNumber:
-        rest && previousSet
-          ? previousSet.setNumber
-          : (nextUnloggedSet?.setNumber ?? 1),
+      currentExerciseIndex: current?.exerciseIndex ?? 0,
+      currentSetNumber: current?.setNumber ?? 1,
       ...(activeExercise ? seedInputs(activeExercise) : {}),
     })
   },
 
-  commitSet: async ({ weightKg, reps, rirActual, onPersist }) => {
+  commitSet: async ({
+    weightKg,
+    reps,
+    rirActual,
+    durationSeconds,
+    onPersist,
+  }) => {
     const state = get()
-    if (state.isSubmitting) return
+    const currentStep = state.sequence[state.currentStepIndex]
+    if (state.isSubmitting || state.phase !== "active_set" || !currentStep)
+      return
 
     const currentExercise = state.exercises[state.currentExerciseIndex]
-    const isLastSetOfExercise =
-      state.currentSetNumber >= currentExercise.prescription.sets
-    const isLastExercise =
-      state.currentExerciseIndex >= state.exercises.length - 1
-    const isSessionComplete = isLastSetOfExercise && isLastExercise
+    const recoverySeconds = currentStep.recovery?.seconds ?? 0
+    const isSessionComplete = !state.sequence[state.currentStepIndex + 1]
 
     const newEntry: LoggedSet = {
       prescriptionRef: currentExercise.prescription.ref,
       loggedAt:
         state.loggedSets.find(
           (entry) =>
-            toSetKey(entry.prescriptionRef, entry.setNumber) ===
-            toSetKey(currentExercise.prescription.ref, state.currentSetNumber)
+            setKey(entry.prescriptionRef, entry.setNumber) ===
+            sessionStepKey(state.exercises, currentStep)
         )?.loggedAt ?? new Date(),
       setNumber: state.currentSetNumber,
       weightKg,
       reps,
       rirActual,
+      durationSeconds,
       serverSetLogId: null,
       syncStatus: "pending",
     }
     const existingEntry = state.loggedSets.find(
       (entry) =>
-        toSetKey(entry.prescriptionRef, entry.setNumber) ===
-          toSetKey(newEntry.prescriptionRef, newEntry.setNumber) &&
-        entry.setNumber === newEntry.setNumber
+        setKey(entry.prescriptionRef, entry.setNumber) ===
+        setKey(newEntry.prescriptionRef, newEntry.setNumber)
     )
 
     if (existingEntry?.syncStatus === "saved") return
@@ -372,6 +342,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         weightKg: newEntry.weightKg,
         reps: newEntry.reps,
         rirActual: newEntry.rirActual,
+        durationSeconds: newEntry.durationSeconds,
         loggedAt: newEntry.loggedAt,
       })
       if (get().workoutLogId !== state.workoutLogId) return
@@ -384,17 +355,20 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
           syncStatus: "saved",
         }))
 
+        const deadline =
+          recoverySeconds > 0 ? Date.now() + recoverySeconds * 1000 : null
         return {
           loggedSets,
-          phase: isSessionComplete ? "session_complete" : "resting",
-          restDeadline: isSessionComplete
-            ? null
-            : Date.now() + currentExercise.prescription.restSeconds * 1000,
-          restSecondsRemaining: currentExercise.prescription.restSeconds,
-          restSecondsTotal: currentExercise.prescription.restSeconds,
-          restIntervalId: isSessionComplete
-            ? null
-            : setInterval(() => get().tickTimer(), 1000),
+          ...(deadline
+            ? { phase: "resting" as const }
+            : advanceToNextSet({ ...s, loggedSets })),
+          restDeadline: deadline,
+          restSecondsRemaining: recoverySeconds,
+          restSecondsTotal: recoverySeconds,
+          restIntervalId: deadline
+            ? setInterval(() => get().tickTimer(), 1000)
+            : null,
+          initialHoldTimer: null,
           isSubmitting: false,
           setSyncError: null,
         }
@@ -449,6 +423,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
           weightKg: entry.weightKg,
           reps: entry.reps,
           rirActual: entry.rirActual,
+          durationSeconds: entry.durationSeconds,
           loggedAt: entry.loggedAt,
         })
 
@@ -497,7 +472,8 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       set({
         restSecondsRemaining: 0,
         restIntervalId: null,
-        ...advanceAfterRest(state),
+        restDeadline: null,
+        ...advanceToNextSet(state),
       })
     } else {
       set({ restSecondsRemaining: next })
@@ -528,7 +504,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       restDeadline: null,
       restSecondsRemaining: 0,
       restIntervalId: null,
-      ...advanceAfterRest(state),
+      ...advanceToNextSet(state),
     })
   },
 

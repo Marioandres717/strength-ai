@@ -1,5 +1,10 @@
 import { Link } from "@tanstack/react-router"
-import { ArrowRightIcon, CheckIcon, TrendingUpIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  CircleCheck,
+  TrendingUpIcon,
+} from "lucide-react"
 import type { GetFeedbackDataResult } from "../../functions/getFeedbackData"
 import { formatWeight } from "../../lib/weightUnits"
 import { Button } from "../ui/button"
@@ -14,6 +19,7 @@ export function WorkoutCompletePage({
   units,
   returnTo = "/",
   pendingSync = false,
+  onDemandSummary,
 }: GetFeedbackDataResult) {
   return (
     <main className="workout-closeout">
@@ -40,11 +46,21 @@ export function WorkoutCompletePage({
             </div>
           </div>
           <h1 className="text-[28px] leading-tight font-extrabold tracking-tight sm:text-[32px]">
-            Session Complete!
+            {onDemandSummary ? "Workout complete" : "Session Complete!"}
           </h1>
+          {onDemandSummary?.effort && (
+            <p className="closeout-card mt-2 rounded-full px-3 py-1.5 text-xs text-zinc-300">
+              {sessionName} ·{" "}
+              <span className="font-bold capitalize">
+                {onDemandSummary.effort}
+              </span>
+            </p>
+          )}
           <p role="status" className="text-secondary-text mt-2 text-xs">
             {pendingSync
-              ? "Saved on this device; sync pending. Program results will be available after sync."
+              ? onDemandSummary
+                ? "Saved on this device. Sync pending."
+                : "Saved on this device; sync pending. Program results will be available after sync."
               : "Workout logged"}
           </p>
         </section>
@@ -53,8 +69,44 @@ export function WorkoutCompletePage({
           <h2 id="workout-metrics-heading" className="section-label mb-2.5">
             Workout Telemetry
           </h2>
-          <WorkoutMetrics telemetry={telemetry} units={units} />
+          <WorkoutMetrics
+            telemetry={telemetry}
+            units={units}
+            onDemandSummary={onDemandSummary}
+          />
         </section>
+
+        {onDemandSummary && onDemandSummary.blocks.length > 0 && (
+          <section aria-labelledby="workout-breakdown" className="mt-4">
+            <h2 id="workout-breakdown" className="section-label mb-2">
+              Workout breakdown
+            </h2>
+            <ol className="closeout-card divide-y divide-(--color-edge-panel) px-3.5">
+              {onDemandSummary.blocks.map((block, index) => (
+                <li
+                  key={block.id}
+                  className="flex flex-wrap items-center gap-2.5 py-2.5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="bg-elevated grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold text-zinc-300"
+                  >
+                    {String.fromCharCode(65 + index)}
+                  </span>
+                  <span className="flex-1 text-sm font-bold">
+                    {block.title}
+                  </span>
+                  {block.completed && (
+                    <span className="text-mint flex items-center gap-1 text-xs font-semibold">
+                      <CircleCheck className="size-4" aria-hidden="true" />{" "}
+                      Completed
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
 
         {progressionChanges.length > 0 && (
           <section
@@ -104,7 +156,9 @@ export function WorkoutCompletePage({
               params={{ id: workoutLogId }}
               search={{ step: "feedback" }}
             >
-              Log Feedback &amp; Finish
+              {onDemandSummary
+                ? "Continue to feedback"
+                : "Log Feedback & Finish"}
               <ArrowRightIcon aria-hidden="true" />
             </Link>
           </Button>

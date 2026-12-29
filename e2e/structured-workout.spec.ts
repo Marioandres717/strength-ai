@@ -1,0 +1,237 @@
+import { expect, test } from "@playwright/test"
+import { eq } from "drizzle-orm"
+import {
+  exercise,
+  onDemandWorkout,
+  onDemandWorkoutExercise,
+  onDemandWorkoutGenerationRequest,
+  onDemandWorkoutRevision,
+  setLog,
+} from "../lib/schema"
+import { openE2EDatabase, seedScenario } from "./fixtures/database"
+import type { E2EDatabase } from "./fixtures/database"
+import type { ResolvedOnDemandWorkoutConstraints } from "../src/types/on-demand-workout"
+
+function seedCircuit(db: E2EDatabase["db"]) {
+  const ids = ["Crunch", "Plank", "Reverse Crunch"].map((name) => {
+    const row = db
+      .select({ id: exercise.id })
+      .from(exercise)
+      .where(eq(exercise.name, name))
+      .get()
+    if (!row) throw new Error(`Missing seed exercise: ${name}`)
+    return row.id
+  })
+  const workoutId = crypto.randomUUID()
+  const revisionId = crypto.randomUUID()
+  const requestId = crypto.randomUUID()
+  const input = { requestId, prompt: "Intense bodyweight core circuit" }
+  const constraints: ResolvedOnDemandWorkoutConstraints = {
+    focus: "hypertrophy",
+    effort: "intense",
+    timeMinutes: 25,
+    equipment: ["bodyweight"],
+    energy: null,
+    soreness: null,
+  }
+  db.transaction((tx) => {
+    tx.insert(onDemandWorkoutGenerationRequest)
+      .values({
+        id: requestId,
+        requestHash: "structured-session-test",
+        input,
+        context: {
+          constraints,
+          profile: { experience: "advanced", units: "kg", directives: "" },
+          library: [],
+          baselines: {},
+          recentHistory: [],
+          nextPlannedSession: null,
+        },
+        status: "saved",
+        quotaDay: new Date().toISOString().slice(0, 10),
+        updatedAt: new Date(),
+      })
+      .run()
+    tx.insert(onDemandWorkout)
+      .values({ id: workoutId, generationRequestId: requestId })
+      .run()
+    tx.insert(onDemandWorkoutRevision)
+      .values({
+        id: revisionId,
+        onDemandWorkoutId: workoutId,
+        revisionNumber: 1,
+        title: "Core circuit",
+        prompt: input.prompt,
+        focus: constraints.focus,
+        constraints,
+        estimatedDurationSeconds: 750,
+        reasoning: "Rotate through three core stations.",
+        editKind: "generated",
+        blocks: [
+          {
+            id: "circuit",
+            orderIndex: 0,
+            title: "Core circuit",
+            purpose: "finisher",
+            format: "circuit",
+            exerciseIds: ids,
+            rounds: 2,
+            transitionSeconds: 20,
+            recoverySeconds: 60,
+          },
+        ],
+      })
+      .run()
+    tx.insert(onDemandWorkoutExercise)
+      .values(
+        ids.map(
+          (exerciseId, index): typeof onDemandWorkoutExercise.$inferInsert => {
+            const timed = index === 1
+            return {
+              id: crypto.randomUUID(),
+              onDemandWorkoutRevisionId: revisionId,
+              exerciseId,
+              orderIndex: index,
+              sets: 2,
+              repRange: timed ? "" : "10-12",
+              target: timed
+                ? { kind: "duration", minSeconds: 45, maxSeconds: 60 }
+                : { kind: "reps", min: 10, max: 12 },
+              loadKg: 0,
+              loadBasis: "bodyweight",
+              rirTarget: timed ? 0 : 2,
+              restSeconds: 60,
+              coachNote: "Brace and keep breathing.",
+            }
+          }
+        )
+      )
+      .run()
+  })
+  return workoutId
+}
+
+test("resumes circuit recovery and hold timing offline, then synchronizes each set once", async ({
+  page,
+  context,
+}) => {
+  const database = openE2EDatabase()
+  try {
+    seedScenario(database.db, "active-program")
+    const workoutId = seedCircuit(database.db)
+    await page.goto(`/on-demand-workouts/${workoutId}`)
+    await expect(
+      page.getByRole("button", { name: "Start workout", exact: true })
+    ).toBeVisible()
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    await expect
+      .poll(() =>
+        page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+      )
+      .toBe(true)
+    await context.setOffline(true)
+    await page
+      .getByRole("button", { name: "Start workout", exact: true })
+      .click()
+    await expect(page).toHaveURL(/\/workout\//)
+    const runId = page.url().split("/").at(-1)
+    if (!runId) throw new Error("Session route has no run ID.")
+    const loggedSets = () =>
+      database.db
+        .select()
+        .from(setLog)
+        .where(eq(setLog.workoutLogId, runId))
+        .all()
+
+    await expect(
+      page.getByRole("heading", { name: "Crunch", exact: true })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Log set" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Station transition" })
+    ).toBeVisible()
+    await page.reload()
+    await expect(
+      page.getByRole("heading", { name: "Station transition" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Skip transition" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Plank", exact: true })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Start timer" }).click()
+    await expect(
+      page.getByRole("timer", { name: "Hold time remaining" })
+    ).toBeVisible()
+    await page.reload()
+    await expect(
+      page.getByRole("timer", { name: "Hold time remaining" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Stop timer" }).click()
+    await page
+      .getByRole("spinbutton", { name: "Hold duration in seconds" })
+      .fill("47")
+    await page.reload()
+    await expect(
+      page.getByRole("spinbutton", { name: "Hold duration in seconds" })
+    ).toHaveValue("47")
+    await page.getByRole("button", { name: "Log hold" }).click()
+    await expect(page.getByText("47s logged")).toBeVisible()
+
+    await page.getByRole("button", { name: "Skip transition" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Reverse Crunch", exact: true })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Log set" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Round recovery" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Skip rest" }).click()
+    await expect(page.getByText("Round 2/2", { exact: false })).toBeVisible()
+    await page.getByRole("button", { name: "Log set" }).click()
+    await page.getByRole("button", { name: "Skip transition" }).click()
+    await page.getByRole("button", { name: "Enter time manually" }).click()
+    await page
+      .getByRole("spinbutton", { name: "Hold duration in seconds" })
+      .fill("30")
+    await page.getByRole("button", { name: "Log hold" }).click()
+    await page.getByRole("button", { name: "Skip transition" }).click()
+    await page.getByRole("button", { name: "Log set" }).click()
+    await expect(
+      page.getByRole("heading", { name: "Workout complete", exact: true })
+    ).toBeVisible()
+    await expect(page.getByText("1m 17s", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText("Saved on this device. Sync pending.", { exact: true })
+    ).toBeVisible()
+    expect(loggedSets()).toHaveLength(0)
+
+    await context.setOffline(false)
+    await expect.poll(() => loggedSets().length).toBe(6)
+    await page.reload()
+    await expect(page.getByText("1m 17s", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText("Workout logged", { exact: true })
+    ).toBeVisible()
+    const synced = loggedSets()
+    expect(synced).toHaveLength(6)
+    expect(synced.filter((entry) => entry.durationSeconds != null)).toEqual([
+      expect.objectContaining({
+        setNumber: 1,
+        durationSeconds: 47,
+        reps: 0,
+        rirActual: 0,
+      }),
+      expect.objectContaining({
+        setNumber: 2,
+        durationSeconds: 30,
+        reps: 0,
+        rirActual: 0,
+      }),
+    ])
+  } finally {
+    database.sqlite.close()
+  }
+})

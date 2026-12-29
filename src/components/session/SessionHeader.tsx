@@ -1,4 +1,5 @@
 import "./workoutExecution.css"
+import type { WorkoutStep } from "../../../lib/workoutSequence"
 
 interface SessionHeaderProps {
   title: string
@@ -7,6 +8,8 @@ interface SessionHeaderProps {
   elapsedSeconds: number
   totalVolumeKg: number
   units: "kg" | "lbs"
+  step?: WorkoutStep
+  timed?: boolean
 }
 
 export function formatWorkoutTime(seconds: number) {
@@ -22,7 +25,13 @@ export function SessionHeader({
   elapsedSeconds,
   totalVolumeKg,
   units,
+  step,
+  timed,
 }: SessionHeaderProps) {
+  const block = step?.block
+  const isCircuit = block?.format === "circuit"
+  const isPaired = block && block.format !== "straight"
+  const station = step && (isCircuit || timed)
   return (
     <header className="workout-execution border-execution-edge border-b pb-3">
       <div className="mb-3 flex min-h-9 items-center gap-2.5">
@@ -36,19 +45,47 @@ export function SessionHeader({
       </div>
       <dl className="grid grid-cols-3 gap-2 text-sm font-bold tabular-nums">
         <div className="workout-tile px-2.5 py-2 sm:px-3">
-          <dt className="workout-label">Progress</dt>
+          <dt className="workout-label">
+            {station ? "Station" : isPaired ? "Round" : "Progress"}
+          </dt>
           <dd>
-            {currentExerciseIndex + 1}
+            {station
+              ? step.stationNumber
+              : isPaired
+                ? step?.round
+                : currentExerciseIndex + 1}
             <span className="font-medium text-zinc-400">
-              /{totalExercises} Ex
+              /
+              {station
+                ? (block?.exerciseIds.length ?? 1)
+                : isPaired
+                  ? block.rounds
+                  : `${totalExercises} Ex`}
             </span>
           </dd>
         </div>
         <div className="workout-tile px-2.5 py-2 sm:px-3">
-          <dt className="workout-label">Volume</dt>
+          <dt className="workout-label">
+            {station ? (isPaired ? "Round" : "Set") : "Volume"}
+          </dt>
           <dd>
-            {totalVolumeKg.toLocaleString()}{" "}
-            <span className="text-[11px] text-zinc-400 uppercase">{units}</span>
+            {station ? (
+              <>
+                {step.round}
+                {isPaired && (
+                  <span className="font-medium text-zinc-400">
+                    /{block.rounds}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                {totalVolumeKg.toLocaleString()}{" "}
+                <span className="text-[11px] text-zinc-400 uppercase">
+                  {units}
+                </span>
+              </>
+            )}
           </dd>
         </div>
         <div className="workout-tile px-2.5 py-2 sm:px-3">

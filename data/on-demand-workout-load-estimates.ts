@@ -1,6 +1,6 @@
 /** External load in kg; dumbbell prescriptions use the weight of ONE dumbbell.
  * Bodyweight movements use zero additional load. These are starting suggestions.
- * Only reviewed, rep-based exercises are eligible; unknown catalog additions fail closed.
+ * Only reviewed exercises are eligible; unknown catalog additions fail closed.
  */
 export const onDemandWorkoutLoadEstimates: Record<string, number> = {
   "Back Squat": 20,
@@ -57,4 +57,31 @@ export const onDemandWorkoutLoadEstimates: Record<string, number> = {
   "Bird Dog": 0,
   "Pallof Press": 5,
   "Cable Woodchop": 5,
+  "Pec Deck Fly": 5,
+  "Incline Cable Fly": 2.5,
+  "Dumbbell Bench Press": 5,
+  "Chest-Supported Dumbbell Row": 5,
+  "Wide-Grip Lat Pulldown": 10,
+  "Close-Grip Cable Row": 10,
+  "EZ-Bar Curl": 7.5,
+  "Incline Dumbbell Curl": 2.5,
+  "Cable Curl": 5,
+  "Preacher Curl": 7.5,
+  "Reverse Pec Deck": 5,
+  "Cable Lateral Raise": 2.5,
+  "Seated Dumbbell Shoulder Press": 5,
+  "Close-Grip Bench Press": 20,
+  "Rope Pushdown": 5,
+  "Reverse-Grip Pushdown": 5,
+  "Overhead Cable Extension": 5,
+  Plank: 0,
+  "Side Plank": 0,
+  "Hollow-Body Hold": 0,
+  "Dumbbell Walking Lunges": 5,
+  "Dumbbell Step-Ups": 5,
+  "Hack Squat": 5,
+  "Seated Leg Curl": 5,
+  "Cable Pull-Through": 5,
+  "Seated Calf Raise": 5,
+  "Wall Sit": 0,
 }

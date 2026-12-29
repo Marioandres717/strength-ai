@@ -49,10 +49,16 @@ import {
   parseRepRangeUpper,
 } from "./rules"
 import {
-  estimateOnDemandWorkoutDuration,
   MIN_ON_DEMAND_WORKOUT_SECONDS,
   orderOnDemandWorkoutExercises,
 } from "./onDemandWorkoutDuration"
+import {
+  generationWorkoutDuration,
+  orderedWorkoutPrescriptions,
+  validateWorkoutProgramming,
+  workoutProgrammingPolicy,
+} from "./onDemandWorkoutProgramming"
+import { resolveWorkoutEffort } from "./workoutEffort"
 import {
   listGenerationReceipts,
   preflightRecovery,
@@ -63,9 +69,12 @@ import {
 import type { GenerationReceipt } from "./onDemandWorkoutRecovery.server"
 import {
   eligibleSelection,
+  excludedEquipment,
+  namedExerciseRequests,
   resolveRequiredEquipment,
   rotateExerciseLibrary,
   selectionAvailabilityErrors,
+  selectionRequirements,
   usesRequiredEquipment,
   validateSelection,
 } from "./onDemandSelectionPolicy"
@@ -155,33 +164,94 @@ function hardInfeasibilityReason(
   const limit = context.constraints.timeMinutes * 60
   if (limit < MIN_ON_DEMAND_WORKOUT_SECONDS)
     return `The ${limit}-second limit cannot fit the required warmup and even one rep (${MIN_ON_DEMAND_WORKOUT_SECONDS} seconds).`
-  const errors = selectionAvailabilityErrors(input, context.library)
+  if (context.constraints.effort) {
+    const { setsPerExercise, totalSets } = workoutProgrammingPolicy(
+      input,
+      context
+    )
+    if (setsPerExercise && setsPerExercise > 10)
+      return "Choose up to 10 sets per exercise."
+    if (totalSets && totalSets > 40)
+      return "Choose up to 40 total working sets."
+  }
+  const errors = selectionAvailabilityErrors(
+    input,
+    context.library,
+    context.constraints.effort !== undefined
+  )
   if (errors.length) return errors.join(" ")
   if (!eligibleSelection(input, context.library).length)
     return "No exercises in the available library fit the equipment, soreness, and exercise restrictions."
 }
 
-function durationValidationError(
-  response: OnDemandWorkoutOutput,
-  context: OnDemandWorkoutGenerationContext
-): string | undefined {
-  if (response.status !== "workout") return
-  const ordered = orderOnDemandWorkoutExercises(
-    response.exercises,
-    (exercise) =>
-      context.library.find((entry) => entry.id === exercise.exerciseId)
-        ?.movement
+function reviewPrescription(
+  input: GenerateOnDemandWorkoutInput,
+  context: OnDemandWorkoutGenerationContext,
+  output: Extract<OnDemandWorkoutOutput, { status: "workout" }>
+) {
+  const expected = context.constraints
+  const actual = output.resolvedConstraints
+  const errors =
+    context.selectionPolicyVersion === undefined
+      ? []
+      : validateSelection(input, context.library, output.exercises, context)
+  if (
+    actual.timeMinutes !== expected.timeMinutes ||
+    actual.focus !== expected.focus ||
+    output.focus !== expected.focus ||
+    actual.energy !== expected.energy ||
+    actual.soreness !== expected.soreness ||
+    actual.effort !== expected.effort ||
+    JSON.stringify([...actual.equipment].sort()) !==
+      JSON.stringify(expected.equipment)
   )
-  const duration = estimateOnDemandWorkoutDuration(ordered)
-  const budget = context.constraints.timeMinutes * 60
-  if (duration <= budget) return
-  const prescription = ordered
-    .map(
-      (exercise) =>
-        `${exercise.exerciseId} (${exercise.sets} sets of ${exercise.repRange} reps, ${exercise.restSeconds}s rest)`
+    errors.push(
+      "Preserve the resolved time, focus, effort, energy, soreness and equipment controls."
     )
-    .join(", ")
-  return `The app calculated ${duration} seconds for the previous prescription, exceeding the ${budget}-second limit by ${duration - budget} seconds. Previous prescription: ${prescription}. Return a shorter prescription that fits the limit. Reduce sets, exercises or rest as appropriate while honoring explicit exercise and set-count requests.`
+  if (
+    new Set(output.exercises.map((e) => e.exerciseId)).size !==
+      output.exercises.length ||
+    output.exercises.reduce((n, e) => n + e.sets, 0) > 40
+  )
+    errors.push("Use unique exercise IDs and at most 40 working sets.")
+  for (const prescription of output.exercises) {
+    const entry = context.library.find(
+      ({ id }) => id === prescription.exerciseId
+    )
+    if (
+      !entry ||
+      !context.baselines[prescription.exerciseId] ||
+      !hasExerciseEquipment(entry.equipment, expected.equipment)
+    )
+      errors.push(
+        `Choose an eligible exercise ID instead of ${prescription.exerciseId}.`
+      )
+    else if (
+      parseRepRangeLower(prescription.repRange) >
+      parseRepRangeUpper(prescription.repRange)
+    )
+      errors.push(`Use an ascending rep range for ${entry.name}.`)
+  }
+  if (expected.effort !== undefined)
+    errors.push(
+      ...validateWorkoutProgramming(
+        input,
+        context,
+        output.exercises,
+        output.blocks
+      )
+    )
+  const duration = generationWorkoutDuration(
+    output.exercises,
+    output.blocks,
+    context
+  )
+  const budget = expected.timeMinutes * 60
+  const overBudget =
+    duration > budget
+      ? `The app calculated ${duration} seconds for the previous prescription, exceeding the ${budget}-second limit by ${duration - budget} seconds. Reduce optional blocks or sets, while preserving explicit exercise and set-count requests and appropriate recovery.`
+      : undefined
+  return { errors: [...new Set(errors)], duration, overBudget }
 }
 
 export async function generateOnDemandWorkoutWithReconsideration(
@@ -191,40 +261,30 @@ export async function generateOnDemandWorkoutWithReconsideration(
   const blocked = hardInfeasibilityReason(input, context)
   if (blocked) return { status: "infeasible", reasoning: blocked }
 
-  const response = await generateOnDemandWorkout(input, context)
-  const selectionErrors =
-    response.status === "workout"
-      ? validateSelection(input, context.library, response.exercises, context)
-      : []
-  const overBudget = durationValidationError(response, context)
-  if (overBudget)
+  let response: OnDemandWorkoutOutput
+  try {
+    response = await generateOnDemandWorkout(input, context)
+  } catch (error) {
+    if (!(error instanceof AICallError) || error.code !== "VALIDATION_ERROR")
+      throw error
     return reconsiderOnDemandWorkout(input, context, [
-      ...selectionErrors,
-      overBudget,
+      "The previous response did not match the required workout schema. Include every required target and block field.",
     ])
-  if (
-    !(resolveAIProvider() === "ollama" && response.status === "infeasible") &&
-    !selectionErrors.length
-  )
-    return response
-
-  const reconsidered = await reconsiderOnDemandWorkout(
-    input,
-    context,
-    selectionErrors
-  )
-  const reconsideredOverBudget = durationValidationError(reconsidered, context)
-  if (!reconsideredOverBudget || reconsidered.status !== "workout")
-    return reconsidered
-  return reconsiderOnDemandWorkout(input, context, [
-    ...validateSelection(
-      input,
-      context.library,
-      reconsidered.exercises,
-      context
-    ),
-    reconsideredOverBudget,
-  ])
+  }
+  if (response.status === "workout") {
+    const { errors, overBudget } = reviewPrescription(input, context, response)
+    if (overBudget)
+      return reconsiderOnDemandWorkout(input, context, [...errors, overBudget])
+    if (!errors.length) return response
+    response = await reconsiderOnDemandWorkout(input, context, errors)
+  } else if (resolveAIProvider() === "ollama") {
+    response = await reconsiderOnDemandWorkout(input, context, [])
+  }
+  if (response.status === "infeasible") return response
+  const { errors, overBudget } = reviewPrescription(input, context, response)
+  return overBudget
+    ? reconsiderOnDemandWorkout(input, context, [...errors, overBudget])
+    : response
 }
 
 async function reconsiderOnDemandWorkout(
@@ -235,7 +295,7 @@ async function reconsiderOnDemandWorkout(
   console.warn("[AI] on-demand workout reconsideration started")
   const eligibleContext = reconsiderationContext(input, {
     ...context,
-    validationErrors,
+    validationErrors: validationErrors.slice(0, 12),
     library: eligibleSelection(input, context.library),
   })
   eligibleContext.baselines = Object.fromEntries(
@@ -275,20 +335,32 @@ export function buildGenerationContext(
     .select()
     .from(exercise)
     .all()
-    .filter((e) => onDemandWorkoutLoadEstimates[e.name] !== undefined)
+    .filter((e) => Object.hasOwn(onDemandWorkoutLoadEstimates, e.name))
   const vocabulary = new Set(catalog.flatMap((e) => e.equipment))
   const parsed = parseOnDemandWorkoutPrompt(input.prompt)
-  const equipment = [
+  const availableEquipment = [
     ...new Set(input.equipment ?? parsed.equipment ?? profile?.equipment ?? []),
   ].sort()
-  const requiredEquipment = resolveRequiredEquipment(input, equipment)
-  if (equipment.some((k) => !vocabulary.has(k)))
+  if (availableEquipment.some((k) => !vocabulary.has(k)))
     throw new Error(
       "Unknown equipment. Choose from the available equipment list."
     )
   if (!profile && (!input.experience || !(input.equipment ?? parsed.equipment)))
     throw new Error(
       "Choose experience and available equipment before generating."
+    )
+  const excluded = excludedEquipment(input, [...vocabulary])
+  const equipment = availableEquipment.filter(
+    (entry) => !excluded.includes(entry)
+  )
+  const requiredEquipment = resolveRequiredEquipment(input, equipment)
+  const priorDefinition = input.regenerateFromId
+    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
+    : null
+  const readinessText = `${input.prompt}. ${input.tweak ?? ""}`
+  const lowEnergyFromPrompt =
+    /\b(?<!no )(?<!not )(?<!avoid )low(?: on)? energy\b|\benergy (?:is )?low\b/i.test(
+      readinessText
     )
   const constraints = {
     timeMinutes:
@@ -304,8 +376,9 @@ export function buildGenerationContext(
         : profile?.goal === "hypertrophy"
           ? ("hypertrophy" as const)
           : ("mixed" as const)),
-    energy: input.energy ?? null,
+    energy: input.energy ?? (lowEnergyFromPrompt ? 2 : null),
     soreness: input.soreness ?? null,
+    effort: resolveWorkoutEffort(input, priorDefinition?.constraints.effort),
     defaults: {
       timeMinutes:
         input.timeMinutes !== undefined
@@ -324,12 +397,15 @@ export function buildGenerationContext(
             : ("fallback" as const),
     },
   }
-  const priorDefinition = input.regenerateFromId
-    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
-    : null
+  const named = namedExerciseRequests(input, catalog)
+  const excludedIds = new Set(
+    named.filter((entry) => entry.excluded).map(({ exercise }) => exercise.id)
+  )
   const equipmentLibrary = catalog
     .filter(
       (e) =>
+        !excludedIds.has(e.id) &&
+        !e.equipment.some((key) => excluded.includes(key)) &&
         hasExerciseEquipment(e.equipment, equipment) &&
         usesRequiredEquipment(requiredEquipment, e)
     )
@@ -337,6 +413,18 @@ export function buildGenerationContext(
       ...e,
       equipment: e.equipment.filter((k) => k !== "bodyweight"),
     }))
+  const suitable = eligibleSelection(input, equipmentLibrary)
+  for (const entry of named) {
+    if (entry.excluded) continue
+    if (!suitable.some(({ id }) => id === entry.exercise.id))
+      throw new Error(
+        `${entry.exercise.name} conflicts with available equipment, soreness or exercise restrictions.`
+      )
+    if (entry.sets && entry.sets > 10)
+      throw new Error(
+        `${entry.exercise.name} exceeds the limit of 10 sets per exercise.`
+      )
+  }
   if (!equipmentLibrary.length)
     throw new Error("No supported exercises match this equipment.")
   const library = rotateExerciseLibrary(
@@ -442,13 +530,15 @@ export function buildGenerationContext(
       : {}),
     nextPlannedSession,
   }
-  // Conservative upper bound; no token-counting API and no silently dropped constraints.
-  if (
+  // Prioritize constraints and the eligible catalog over older advisory history.
+  const exceedsBudget = () =>
     (buildOnDemandWorkoutUserMessage(input, context).length +
       ON_DEMAND_WORKOUT_GENERATION_PROMPT.length) /
       3 >
     8000
-  )
+  while (exceedsBudget() && context.recentHistory.length)
+    context.recentHistory.pop()
+  if (exceedsBudget())
     throw new Error(
       "Generation context exceeds the input budget. Shorten the prompt."
     )
@@ -522,69 +612,69 @@ export function finalizeGenerationReceipt(
       throw new Error("No feasible workout.")
     }
     const context = request.context
-    if (context.selectionPolicyVersion !== undefined) {
-      const errors = validateSelection(
-        request.input,
-        context.library,
-        output.exercises,
-        context
-      )
-      if (errors.length) {
-        errorCode = `POLICY:${errors.join(" ")}`
-        throw new Error("Exercise selection does not satisfy the request.")
-      }
+    const { errors, duration, overBudget } = reviewPrescription(
+      request.input,
+      context,
+      output
+    )
+    if (overBudget) {
+      errorCode = "DURATION"
+      throw new Error("Duration exceeds budget.")
     }
-    const expected = context.constraints,
-      actual = output.resolvedConstraints
-    if (
-      actual.timeMinutes !== expected.timeMinutes ||
-      actual.focus !== expected.focus ||
-      output.focus !== expected.focus ||
-      actual.energy !== expected.energy ||
-      actual.soreness !== expected.soreness ||
-      JSON.stringify([...actual.equipment].sort()) !==
-        JSON.stringify(expected.equipment)
-    )
-      throw new Error("Resolved controls conflict.")
-    if (
-      new Set(output.exercises.map((e) => e.exerciseId)).size !==
-        output.exercises.length ||
-      output.exercises.reduce((n, e) => n + e.sets, 0) > 40
-    )
-      throw new Error("Duplicate exercise or too many sets.")
+    if (errors.length) {
+      errorCode = `POLICY:${errors.slice(0, 5).join(" ")}`
+      throw new Error(
+        "Exercise selection or programming does not satisfy the request."
+      )
+    }
+    const expected = context.constraints
+    const blocks = expected.effort ? output.blocks : undefined
     const exercises = output.exercises.map((e) => {
       const libraryEntry = context.library.find((x) => x.id === e.exerciseId)
       const baseline = context.baselines[e.exerciseId]
-      if (
-        !libraryEntry ||
-        !baseline ||
-        !hasExerciseEquipment(libraryEntry.equipment, expected.equipment) ||
-        parseRepRangeLower(e.repRange) > parseRepRangeUpper(e.repRange)
-      )
+      if (!libraryEntry || !baseline)
         throw new Error("Invalid exercise prescription.")
       // Recheck against the actual proposed targets using bounded captured history.
-      const load = suggestLoad({
-        baselineKg: baseline.loadKg,
-        repRange: e.repRange,
-        rirTarget: e.rirTarget,
-        units: context.profile.units,
-        modelLoadKg: Math.min(e.loadKg, baseline.loadKg),
-        history: baseline.targetHistory
-          ? {
-              workoutLogId: "captured-baseline",
-              completedAt: baseline.targetHistory.completedAt,
-              sets: [
-                {
-                  weightKg: baseline.targetHistory.medianLoadKg,
-                  reps: baseline.targetHistory.minimumReps,
-                  rirActual: baseline.targetHistory.minimumRir,
-                },
-              ],
-            }
-          : null,
-      })
+      const load =
+        e.target?.kind === "duration"
+          ? { loadKg: 0 }
+          : suggestLoad({
+              baselineKg: baseline.loadKg,
+              repRange: e.repRange,
+              rirTarget: e.rirTarget,
+              units: context.profile.units,
+              modelLoadKg: Math.min(e.loadKg, baseline.loadKg),
+              history: baseline.targetHistory
+                ? {
+                    workoutLogId: "captured-baseline",
+                    completedAt: baseline.targetHistory.completedAt,
+                    sets: [
+                      {
+                        weightKg: baseline.targetHistory.medianLoadKg,
+                        reps: baseline.targetHistory.minimumReps,
+                        rirActual: baseline.targetHistory.minimumRir,
+                      },
+                    ],
+                  }
+                : null,
+            })
+      const instructions = [
+        ...(libraryEntry.equipment.includes("dumbbell")
+          ? ["Enter the weight of one dumbbell."]
+          : []),
+        ...(blocks && libraryEntry.unilateral
+          ? [
+              e.target?.kind === "duration"
+                ? "Hold for the target time on each side."
+                : ["squat", "hinge"].includes(libraryEntry.movement)
+                  ? "Reps are per leg."
+                  : "Reps are per side.",
+            ]
+          : []),
+      ].join(" ")
       return {
         ...e,
+        target: blocks ? e.target : undefined,
         ...load,
         loadBasis:
           load.loadKg === 0 ? ("bodyweight" as const) : baseline.loadBasis,
@@ -592,20 +682,46 @@ export function finalizeGenerationReceipt(
           ? new Date(baseline.loadHistoryAt)
           : null,
         movement: libraryEntry.movement,
-        coachNote: libraryEntry.equipment.includes("dumbbell")
-          ? `${e.coachNote.slice(0, 350)} Enter the weight of one dumbbell.`
+        coachNote: instructions
+          ? `${e.coachNote.slice(0, 399 - instructions.length)} ${instructions}`
           : e.coachNote,
       }
     })
-    const orderedExercises = orderOnDemandWorkoutExercises(
-      exercises,
-      (exercise) => exercise.movement
-    )
-    const duration = estimateOnDemandWorkoutDuration(orderedExercises)
-    if (duration > expected.timeMinutes * 60) {
-      errorCode = "DURATION"
-      throw new Error("Duration exceeds budget.")
-    }
+    const orderedExercises = blocks
+      ? orderedWorkoutPrescriptions(exercises, blocks)
+      : orderOnDemandWorkoutExercises(
+          exercises,
+          (exercise) => exercise.movement
+        )
+    const policy = workoutProgrammingPolicy(request.input, context)
+    const sore = expected.effort
+      ? selectionRequirements(request.input).sore
+      : []
+    const explanations = [
+      ...(sore.length
+        ? [`Exercise selection avoids reported soreness in ${sore.join(", ")}.`]
+        : []),
+      ...(expected.effort && policy.lowEnergy
+        ? [
+            "Low energy adjusted the workout to fewer working sets and more reps in reserve.",
+          ]
+        : []),
+      ...(expected.effort &&
+      policy.compact &&
+      policy.demanding &&
+      !policy.lowEnergy &&
+      !policy.specific
+        ? [
+            `The ${expected.timeMinutes}-minute budget keeps the session compact with fewer optional sets and blocks.`,
+          ]
+        : []),
+      ...(duration < expected.timeMinutes * 60 * 0.8
+        ? [
+            `Estimated ${Math.ceil(duration / 60)} minutes, shorter than the requested ${expected.timeMinutes} minutes.`,
+          ]
+        : []),
+      output.reasoning,
+    ]
     database.transaction((tx) => {
       const existing = tx
         .select()
@@ -630,10 +746,10 @@ export function finalizeGenerationReceipt(
           constraints: expected,
           focus: output.focus,
           estimatedDurationSeconds: duration,
-          reasoning:
-            duration < expected.timeMinutes * 60 * 0.8
-              ? `Estimated ${Math.ceil(duration / 60)} minutes, shorter than the requested ${expected.timeMinutes} minutes. ${output.reasoning}`
-              : output.reasoning,
+          reasoning: explanations.join(" "),
+          blocks: blocks
+            ? [...blocks].sort((a, b) => a.orderIndex - b.orderIndex)
+            : undefined,
           editKind: "generated",
         })
         .run()
@@ -807,13 +923,17 @@ export async function generateOnDemandWorkoutOperation(
   let response: Awaited<ReturnType<typeof generateOnDemandWorkout>>
   try {
     response = await generateOnDemandWorkoutWithReconsideration(input, context)
-  } catch {
+  } catch (error) {
     database
       .update(requests)
       .set({
         status: "failed",
         errorCode:
-          resolveAIProvider() === "ollama" ? "LOCAL_PROVIDER" : "PROVIDER",
+          error instanceof AICallError && error.code === "VALIDATION_ERROR"
+            ? "VALIDATION"
+            : resolveAIProvider() === "ollama"
+              ? "LOCAL_PROVIDER"
+              : "PROVIDER",
         updatedAt: new Date(),
       })
       .where(eq(requests.id, input.requestId))

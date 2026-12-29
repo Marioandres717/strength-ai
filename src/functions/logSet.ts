@@ -1,4 +1,5 @@
 import { prescriptionRefSchema } from "../types/on-demand-workout"
+import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { db } from "../../lib/db"
@@ -12,8 +13,14 @@ const inputSchema = z.object({
   prescriptionRef: prescriptionRefSchema.optional(),
   setNumber: z.number().int().min(1),
   weightKg: z.number().min(0).max(500),
-  reps: z.number().int().min(1).max(100),
+  reps: z.number().int().min(0).max(100),
   rirActual: z.number().int().min(0).max(10),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_HOLD_DURATION_SECONDS)
+    .nullish(),
   loggedAt: z.string().datetime({ offset: true }),
 })
 
