@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import type { Page } from "@playwright/test"
 import { eq } from "drizzle-orm"
 import {
   exercise,
@@ -112,6 +113,42 @@ function seedCircuit(db: E2EDatabase["db"], hold: string) {
   return workoutId
 }
 
+async function deferRunWritesUntilReload(page: Page, runId: string) {
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("strength-ai-workouts")
+        open.onerror = () =>
+          reject(
+            new Error("Could not open the workout database", {
+              cause: open.error,
+            })
+          )
+        open.onsuccess = () => {
+          const db = open.result
+          const transaction = db.transaction("runs", "readwrite")
+          const runs = transaction.objectStore("runs")
+          // Keep this transaction ahead of the timer write until reload closes the connection.
+          function keepTransactionActive() {
+            runs.get(id).onsuccess = keepTransactionActive
+          }
+          const firstRead = runs.get(id)
+          firstRead.onerror = () =>
+            reject(
+              new Error("Could not read the workout run", {
+                cause: firstRead.error,
+              })
+            )
+          firstRead.onsuccess = () => {
+            keepTransactionActive()
+            resolve()
+          }
+        }
+      }),
+    runId
+  )
+}
+
 for (const [hold, total] of [
   ["Plank", "1m 17s"],
   ["Side Plank", "2m 34s"],
@@ -165,10 +202,15 @@ for (const [hold, total] of [
       await expect(
         page.getByRole("heading", { name: hold, exact: true })
       ).toBeVisible()
-      await page.getByRole("button", { name: "Start timer" }).click()
+      const startTimer = page.getByRole("button", { name: "Start timer" })
       if (hold === "Side Plank") {
+        await startTimer.click()
         await page.getByRole("button", { name: "Stop timer" }).click()
+        await deferRunWritesUntilReload(page, runId)
         await page.getByRole("button", { name: "Restart timer" }).click()
+      } else {
+        await deferRunWritesUntilReload(page, runId)
+        await startTimer.click()
       }
       await expect(
         page.getByRole("timer", { name: "Hold time remaining" })
@@ -178,6 +220,7 @@ for (const [hold, total] of [
         page.getByRole("timer", { name: "Hold time remaining" })
       ).toBeVisible()
       await page.getByRole("button", { name: "Stop timer" }).click()
+      await deferRunWritesUntilReload(page, runId)
       await page
         .getByRole("spinbutton", { name: "Hold duration in seconds" })
         .fill("47")

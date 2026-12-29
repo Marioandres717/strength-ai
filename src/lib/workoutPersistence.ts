@@ -435,6 +435,57 @@ export async function unfinishedRun(definitionId: string) {
       (a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt)
     )[0]?.run.workoutLogId
 }
+function holdDraftKey(id: string) {
+  return `strength-ai-hold-draft:${id}`
+}
+
+function readHoldDraft(id: string) {
+  try {
+    const serialized = sessionStorage.getItem(holdDraftKey(id))
+    if (!serialized) return null
+    const { holdTimer } = JSON.parse(serialized) as {
+      holdTimer: SavedHoldTimer
+    }
+    return holdTimer?.setKey && holdTimer.timer
+      ? { serialized, holdTimer }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function clearHoldDraft(id: string, serialized: string) {
+  try {
+    const key = holdDraftKey(id)
+    if (sessionStorage.getItem(key) === serialized)
+      sessionStorage.removeItem(key)
+  } catch {
+    // IndexedDB still holds the durable timer when session storage is unavailable.
+  }
+}
+
+async function recoverHoldDraft(id: string, run: LocalRun, sets: LocalSet[]) {
+  const draft = readHoldDraft(id)
+  if (!draft) return run.holdTimer
+  if (
+    run.completedAt ||
+    sets.some(
+      (set) =>
+        setKey(set.prescriptionRef, set.setNumber) === draft.holdTimer.setKey
+    )
+  ) {
+    clearHoldDraft(id, draft.serialized)
+    return run.holdTimer
+  }
+  try {
+    await persistHoldTimer(id, draft.holdTimer)
+    clearHoldDraft(id, draft.serialized)
+  } catch {
+    // Keep the draft available for recovery on the next reload.
+  }
+  return draft.holdTimer
+}
+
 export async function loadRun(
   id: string,
   refresh = true
@@ -459,7 +510,7 @@ export async function loadRun(
     ...local.run,
     restDeadline: local.restDeadline,
     restSeconds: local.restSeconds,
-    holdTimer: local.holdTimer,
+    holdTimer: await recoverHoldDraft(id, local, sets),
     startedAt: new Date(local.run.startedAt),
     completedAt: local.completedAt ? new Date(local.completedAt) : null,
     persistedSets: sets.map((s) => ({ ...s, loggedAt: new Date(s.loggedAt) })),
@@ -542,6 +593,18 @@ export async function commitWorkoutSet(
   return key
 }
 export async function saveHoldTimer(id: string, holdTimer: SavedHoldTimer) {
+  // A reload can interrupt IndexedDB before it commits. Keep the latest edit in this tab.
+  const serialized = JSON.stringify({ writeId: crypto.randomUUID(), holdTimer })
+  try {
+    sessionStorage.setItem(holdDraftKey(id), serialized)
+  } catch {
+    // Use IndexedDB alone when session storage is unavailable.
+  }
+  await persistHoldTimer(id, holdTimer)
+  clearHoldDraft(id, serialized)
+}
+
+async function persistHoldTimer(id: string, holdTimer: SavedHoldTimer) {
   await repositoryTransaction(["runs", "sets"], async (tx) => {
     const runs = tx.objectStore("runs")
     const run = (await idbRequest(runs.get(id))) as LocalRun | undefined
