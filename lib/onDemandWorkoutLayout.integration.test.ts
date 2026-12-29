@@ -7,8 +7,10 @@ import { buildGenerationContext } from "./onDemandWorkoutGeneration.server"
 import { planLocalLayout } from "./onDemandWorkoutLayout"
 import {
   generationWorkoutDuration,
+  isCompound,
   validateWorkoutProgramming,
 } from "./onDemandWorkoutProgramming"
+import { buildWorkoutSequence } from "./workoutSequence"
 import { validateSelection } from "./onDemandSelectionPolicy"
 
 let db: ReturnType<typeof createWorkoutTestDb>
@@ -81,6 +83,25 @@ it.each([
       expect(plan.blocks.at(-1)?.format).toBe("circuit")
   }
 )
+
+it("executes every pulling compound before triceps isolation rounds", () => {
+  const { plan } = setup("Intense back, shoulders and triceps")
+  if (!plan) throw new Error("Expected a feasible layout")
+  const steps = buildWorkoutSequence(
+    plan.slots.map((slot) => slot.prescription),
+    plan.blocks
+  )
+  const choices = steps.map((step) => plan.slots[step.exerciseIndex].choices)
+  const firstIsolation = choices.findIndex((entries) =>
+    entries.some((e) => e.movement === "isolation")
+  )
+  expect(firstIsolation).toBeGreaterThan(0)
+  expect(choices.slice(firstIsolation).flat().some(isCompound)).toBe(false)
+  expect(
+    plan.blocks.filter((b) => b.format === "superset").length
+  ).toBeGreaterThanOrEqual(2)
+  expect(plan.blocks.at(-1)?.purpose).toBe("finisher")
+})
 
 it("gives a heavy pull its own recovery in a compact barbell gym", () => {
   const { input, context } = setup("A balanced 30 minute workout", 30)

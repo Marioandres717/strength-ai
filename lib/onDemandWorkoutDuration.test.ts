@@ -4,8 +4,57 @@ import { suggestLoad } from "./loadSuggestions"
 import { canApplyProgramRules } from "./rules"
 import { fromKg } from "../src/lib/weightUnits"
 import { parseOnDemandWorkoutPrompt } from "../src/types/on-demand-workout"
+import {
+  ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+  FLAT_WORKOUT_GENERATION_PROMPT,
+  ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+} from "./prompts"
 
 describe("on-demand workout policies", () => {
+  it("uses upper reps and the straight setup fallback without overriding explicit transitions", () => {
+    const entries = ["a", "b"].map((exerciseId) => ({
+      exerciseId,
+      sets: 1,
+      repRange: "8-20",
+      restSeconds: 90,
+    }))
+    const straight = (transitionSeconds: number) =>
+      estimateOnDemandWorkoutDuration(entries, [
+        {
+          id: "A",
+          title: "Main",
+          orderIndex: 0,
+          format: "straight",
+          purpose: "primary",
+          exerciseIds: ["a", "b"],
+          rounds: 1,
+          recoverySeconds: 0,
+          transitionSeconds,
+        },
+      ])
+    expect(straight(0)).toBe(610)
+    expect(straight(15)).toBe(565)
+    expect(estimateOnDemandWorkoutDuration(entries)).toBe(610)
+    for (const prompt of [
+      ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+      ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+    ]) {
+      expect(prompt).toContain("60 seconds when transitionSeconds is zero")
+      expect(prompt).toContain("upper end of each repRange")
+      expect(prompt).toContain("zero means immediate")
+    }
+    for (const prompt of [
+      FLAT_WORKOUT_GENERATION_PROMPT,
+      FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+    ]) {
+      expect(prompt).toContain("60 seconds between exercises")
+      expect(prompt).toContain("upper end of each repRange")
+      expect(prompt).not.toMatch(
+        /every prescription needs a target|empty exercises and blocks/i
+      )
+    }
+  })
   it("includes the rest after exercise transitions but not the final workout set", () => {
     expect(
       estimateOnDemandWorkoutDuration([

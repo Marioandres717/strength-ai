@@ -12,6 +12,8 @@ import {
   ON_DEMAND_WORKOUT_GENERATION_PROMPT,
   LOCAL_WORKOUT_CHOICES_PROMPT,
   ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_GENERATION_PROMPT,
   buildOnDemandWorkoutUserMessage,
 } from "./prompts"
 import Anthropic, {
@@ -998,12 +1000,12 @@ const StructuredOnDemandExerciseSchema = OnDemandExerciseSchema.required({
   target: true,
 })
 const OnDemandBlocksSchema = z.array(workoutBlockSchema).max(12)
+const FlatExerciseSchema = OnDemandExerciseSchema.omit({ target: true })
 
 export const OnDemandReconsiderationSchema = z.object({
-  exercises: z.array(OnDemandExerciseSchema).max(12),
+  exercises: z.array(FlatExerciseSchema).max(12),
   title: z.string().min(1).max(100),
   reasoning: z.string().min(1).max(1000),
-  blocks: OnDemandBlocksSchema.optional(),
 })
 
 const StructuredOnDemandReconsiderationSchema =
@@ -1028,7 +1030,9 @@ const OnDemandInfeasible = z.object({
 
 export const OnDemandWorkoutDraftSchema = z.object({
   result: z.discriminatedUnion("status", [
-    OnDemandWorkoutDraft,
+    OnDemandWorkoutDraft.omit({ blocks: true }).extend({
+      exercises: z.array(FlatExerciseSchema).min(1).max(12),
+    }),
     OnDemandInfeasible,
   ]),
 })
@@ -1181,8 +1185,15 @@ export async function generateOnDemandWorkout(
         aiProvider instanceof OllamaProvider &&
         context.library.length > 0)
     ) {
-      const draft = await aiProvider.generateObject({
-        systemPrompt: ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+      const draft = await aiProvider.generateObject<
+        Pick<
+          z.infer<typeof OnDemandWorkoutDraft>,
+          "title" | "reasoning" | "exercises" | "blocks"
+        >
+      >({
+        systemPrompt: structured
+          ? ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT
+          : FLAT_WORKOUT_RECONSIDERATION_PROMPT,
         userPrompt: buildOnDemandWorkoutUserMessage(input, context),
         schemaName: "on_demand_workout_reconsideration",
         schema: structured
@@ -1215,8 +1226,14 @@ export async function generateOnDemandWorkout(
       )
       return validated
     }
-    const output = await aiProvider.generateObject({
-      systemPrompt: ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+    const output = await aiProvider.generateObject<{
+      result:
+        | z.infer<typeof OnDemandWorkoutDraft>
+        | z.infer<typeof OnDemandInfeasible>
+    }>({
+      systemPrompt: structured
+        ? ON_DEMAND_WORKOUT_GENERATION_PROMPT
+        : FLAT_WORKOUT_GENERATION_PROMPT,
       userPrompt: buildOnDemandWorkoutUserMessage(input, context),
       schemaName: "on_demand_workout",
       schema: structured

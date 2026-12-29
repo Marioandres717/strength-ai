@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createWorkoutTestDb } from "../src/test/workoutDb"
+import { seedExercises } from "./seed"
+import { exercises as catalog } from "../data/exercises"
 import {
   generateOnDemandWorkoutOperation,
   generateOnDemandWorkoutWithReconsideration,
@@ -481,6 +483,108 @@ describe("Ollama HTTP integration", () => {
       }
     }
   )
+  it("sends measured time and prior prescriptions even when twelve RIR errors fill the retry", async () => {
+    const db = createWorkoutTestDb()
+    const directory = mkdtempSync(join(tmpdir(), "duration-feedback-"))
+    try {
+      seedExercises(db.db)
+      const request = {
+        requestId: crypto.randomUUID(),
+        prompt: "Moderate workout",
+        tweak: "Use straight sets only",
+        equipment: [...new Set(catalog.flatMap((e) => e.equipment))],
+        timeMinutes: 10,
+        experience: "advanced" as const,
+      }
+      const context = buildGenerationContext(db.db, request)
+      const exercises = context.library
+        .filter(
+          (e) =>
+            e.movement === "isolation" &&
+            !e.unilateral &&
+            e.measurement !== "duration"
+        )
+        .slice(0, 12)
+        .map((e) => ({
+          exerciseId: e.id,
+          sets: 1,
+          repRange: "20-25",
+          target: { kind: "reps", min: 20, max: 25 },
+          loadKg: 0,
+          rirTarget: 5,
+          restSeconds: 90,
+          coachNote: "Move slowly.",
+        }))
+      expect(exercises).toHaveLength(12)
+      const blocks = [
+        {
+          id: "A",
+          orderIndex: 0,
+          title: "Accessories",
+          format: "straight",
+          purpose: "accessory",
+          rounds: 1,
+          transitionSeconds: 60,
+          recoverySeconds: 0,
+          exerciseIds: exercises.map((e) => e.exerciseId),
+        },
+      ]
+      const draft = {
+        title: "Over budget",
+        reasoning: "Test multiple errors.",
+        exercises,
+        blocks,
+      }
+      const reply = (content: unknown) => ({
+        body: JSON.stringify({
+          done: true,
+          message: { content: JSON.stringify(content) },
+        }),
+      })
+      responses = [
+        reply({
+          result: {
+            ...draft,
+            status: "workout",
+            focus: context.constraints.focus,
+            resolvedConstraints: context.constraints,
+          },
+        }),
+        reply(draft),
+      ]
+      const result = await generateOnDemandWorkoutOperation(
+        db.db,
+        request,
+        directory
+      )
+      expect(requests).toHaveLength(2)
+      const retry = requests[1] as { messages: { content: string }[] }
+      const payload = JSON.parse(retry.messages[1].content) as {
+        validationErrors: string[]
+        previousPrescription: unknown
+      }
+      expect(payload.validationErrors).toHaveLength(12)
+      expect(payload.validationErrors[0]).toContain(
+        "3150 seconds for the previous prescription, exceeding the 600-second limit by 2550 seconds"
+      )
+      expect(
+        payload.validationErrors
+          .slice(1)
+          .every((error) => error.includes("RIR"))
+      ).toBe(true)
+      expect(payload.previousPrescription).toEqual({
+        blocks,
+        exercises: exercises.map(
+          ({ loadKg: _load, coachNote: _note, ...entry }) => entry
+        ),
+      })
+      expect(result).toMatchObject({ status: "failed", code: "DURATION" })
+      expect(db.db.select().from(onDemandWorkout).all()).toHaveLength(0)
+    } finally {
+      db.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
   it.each([
     "workout",
     "infeasible",

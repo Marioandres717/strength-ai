@@ -9,6 +9,7 @@ import {
   workoutBlockSchema,
   workoutEffortSchema,
   type WorkoutBlock,
+  type ExerciseTarget,
   type WorkoutEffort,
 } from "./workout-blocks"
 
@@ -49,6 +50,17 @@ export interface OnDemandWorkoutGenerationContext {
   selectionPolicyVersion?: 1 | 2
   requiredEquipment?: "dumbbell"
   validationErrors?: string[]
+  previousPrescription?: {
+    exercises: {
+      exerciseId: string
+      sets: number
+      repRange: string
+      restSeconds: number
+      rirTarget: number
+      target?: ExerciseTarget
+    }[]
+    blocks?: WorkoutBlock[]
+  }
   constraints: ResolvedOnDemandWorkoutConstraints
   profile: { experience: string; units: "kg" | "lbs"; directives: string }
   library: ExerciseInfo[]

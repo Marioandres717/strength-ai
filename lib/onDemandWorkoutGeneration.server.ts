@@ -249,7 +249,7 @@ function reviewPrescription(
   const budget = expected.timeMinutes * 60
   const overBudget =
     duration > budget
-      ? `The app calculated ${duration} seconds for the previous prescription, exceeding the ${budget}-second limit by ${duration - budget} seconds. Reduce optional blocks or sets, while preserving explicit exercise and set-count requests and appropriate recovery.`
+      ? `The app calculated ${duration} seconds for the previous prescription, exceeding the ${budget}-second limit by ${duration - budget} seconds. Reduce optional exercises or sets, while preserving explicit exercise and set-count requests and appropriate recovery.`
       : undefined
   return { errors: [...new Set(errors)], duration, overBudget }
 }
@@ -268,13 +268,18 @@ export async function generateOnDemandWorkoutWithReconsideration(
     if (!(error instanceof AICallError) || error.code !== "VALIDATION_ERROR")
       throw error
     return reconsiderOnDemandWorkout(input, context, [
-      "The previous response did not match the required workout schema. Include every required target and block field.",
+      "The previous response did not match the required workout schema. Include all required fields.",
     ])
   }
   if (response.status === "workout") {
     const { errors, overBudget } = reviewPrescription(input, context, response)
     if (overBudget)
-      return reconsiderOnDemandWorkout(input, context, [...errors, overBudget])
+      return reconsiderOnDemandWorkout(
+        input,
+        context,
+        [overBudget, ...errors],
+        response
+      )
     if (!errors.length) return response
     response = await reconsiderOnDemandWorkout(input, context, errors)
   } else if (resolveAIProvider() === "ollama") {
@@ -283,19 +288,40 @@ export async function generateOnDemandWorkoutWithReconsideration(
   if (response.status === "infeasible") return response
   const { errors, overBudget } = reviewPrescription(input, context, response)
   return overBudget
-    ? reconsiderOnDemandWorkout(input, context, [...errors, overBudget])
+    ? reconsiderOnDemandWorkout(
+        input,
+        context,
+        [overBudget, ...errors],
+        response
+      )
     : response
 }
 
 async function reconsiderOnDemandWorkout(
   input: GenerateOnDemandWorkoutInput,
   context: OnDemandWorkoutGenerationContext,
-  validationErrors: string[]
+  validationErrors: string[],
+  previous?: Extract<OnDemandWorkoutOutput, { status: "workout" }>
 ): ReturnType<typeof generateOnDemandWorkout> {
   console.warn("[AI] on-demand workout reconsideration started")
   const eligibleContext = reconsiderationContext(input, {
     ...context,
     validationErrors: validationErrors.slice(0, 12),
+    ...(previous && {
+      previousPrescription: {
+        exercises: previous.exercises.map(
+          ({ exerciseId, sets, repRange, restSeconds, rirTarget, target }) => ({
+            exerciseId,
+            sets,
+            repRange,
+            restSeconds,
+            rirTarget,
+            ...(context.constraints.effort && { target }),
+          })
+        ),
+        ...(context.constraints.effort && { blocks: previous.blocks }),
+      },
+    }),
     library: eligibleSelection(input, context.library),
   })
   eligibleContext.baselines = Object.fromEntries(
@@ -636,7 +662,7 @@ export function finalizeGenerationReceipt(
         throw new Error("Invalid exercise prescription.")
       // Recheck against the actual proposed targets using bounded captured history.
       const load =
-        e.target?.kind === "duration"
+        blocks && e.target?.kind === "duration"
           ? { loadKg: 0 }
           : suggestLoad({
               baselineKg: baseline.loadKg,

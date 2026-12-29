@@ -353,6 +353,39 @@ describe("effort-driven generation receipts", () => {
     })
   })
 
+  it("rejects a compound superset saved after isolation work", () => {
+    const result = workoutFixture("Intense back, shoulders and triceps", [
+      main(reps("Barbell Row", 4, 2, 8, 120), reps("Dumbbell Shoulder Press")),
+      pair(
+        reps("Tricep Pushdown"),
+        reps("Dumbbell Overhead Triceps Extension")
+      ),
+      pair(reps("Pull-Ups"), reps("Chin-Ups")),
+      finish(reps("Lateral Raise"), reps("Reverse Fly")),
+    ]).save()
+    if (result.status !== "failed") throw new Error(JSON.stringify(result))
+    expect(result.reason).toContain("compounds before isolations across blocks")
+  })
+
+  it("checks flat receipts against the persisted rep range even with a conflicting target", () => {
+    const fixture = workoutFixture(
+      "Mixed workout",
+      [main(reps("Push-Ups", 1, 2, 8))],
+      { timeMinutes: 10 }
+    )
+    delete fixture.context.constraints.effort
+    Reflect.deleteProperty(fixture.response, "blocks")
+    fixture.response.exercises[0].repRange = "80-80"
+    expect(
+      generationWorkoutDuration(
+        fixture.response.exercises,
+        undefined,
+        fixture.context
+      )
+    ).toBe(620)
+    expect(fixture.save()).toMatchObject({ status: "failed", code: "DURATION" })
+  })
+
   it("keeps the stored effort on regeneration until a new effort is requested", () => {
     const saved = workoutFixture("Hardcore legs", intenseLegs).save()
     if (saved.status !== "saved") throw new Error(JSON.stringify(saved))

@@ -159,7 +159,11 @@ export function generationWorkoutDuration(
       orderOnDemandWorkoutExercises(
         exercises,
         ({ exerciseId }) => catalog.get(exerciseId)?.movement
-      )
+      ).map(({ sets, repRange, restSeconds }) => ({
+        sets,
+        repRange,
+        restSeconds,
+      }))
     )
   }
   return estimateOnDemandWorkoutDuration(
@@ -297,8 +301,17 @@ export function validateWorkoutProgramming(
     errors.push("Limit zero RIR to one isolation exercise.")
 
   let sawAccessory = false
+  let sawIsolation = false
   for (const block of orderedBlocks) {
     const members = block.exerciseIds.flatMap((id) => catalog.get(id) ?? [])
+    // Alternating stations stay together. A later block must not introduce
+    // another compound once isolation work has begun.
+    if (sawIsolation && members.some(isCompound))
+      errors.push(
+        `Put compounds before isolations across blocks. Move ${block.title} earlier.`
+      )
+    if (members.some((entry) => entry.movement === "isolation"))
+      sawIsolation = true
     const prescriptions = block.exerciseIds.flatMap((id) => byId.get(id) ?? [])
     if (
       block.purpose === "primary" &&

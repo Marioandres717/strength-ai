@@ -192,14 +192,19 @@ export function planLocalLayout(
       })
     }
     block(mains, "primary", "straight", "Main lifts")
-    const remaining = [...accessories]
+    // Order stations before forming pairs. Never split a completed block.
+    const remaining = [...accessories].sort(
+      (a, b) => Number(isCompound(b)) - Number(isCompound(a))
+    )
     while (pair && remaining.length >= 2) {
       const first = remaining.shift()
       if (!first) break
-      const partner = remaining.findIndex((e) =>
-        lowerBody
-          ? e.primaryMuscles[0] !== first.primaryMuscles[0]
-          : e.primaryMuscles[0] === first.primaryMuscles[0]
+      const partner = remaining.findIndex(
+        (e) =>
+          isCompound(e) === isCompound(first) &&
+          (lowerBody
+            ? e.primaryMuscles[0] !== first.primaryMuscles[0]
+            : e.primaryMuscles[0] === first.primaryMuscles[0])
       )
       const second = remaining.splice(Math.max(0, partner), 1)[0]
       const finish =
@@ -211,7 +216,6 @@ export function planLocalLayout(
         finish ? "Paired finisher" : "Accessory superset"
       )
     }
-    remaining.sort((a, b) => Number(isCompound(b)) - Number(isCompound(a)))
     block(remaining, "accessory", "straight", "Supporting work")
     if (closing.length >= 3)
       block(closing, "accessory", "circuit", "Core circuit")
@@ -270,6 +274,7 @@ export function planLocalLayout(
       if (
         used.has(e.id) ||
         e.movement !== first.movement ||
+        isCompound(e) !== isCompound(first) ||
         e.primaryMuscles[0] !== first.primaryMuscles[0] ||
         e.measurement !== first.measurement ||
         e.unilateral !== first.unilateral ||
