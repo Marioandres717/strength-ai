@@ -31,6 +31,76 @@ const groups = {
 } as const
 type Group = keyof typeof groups
 
+const movementPatterns = [
+  {
+    label: "horizontal press",
+    request: /\bhorizontal press(?:es)?\b/i,
+    movement: "push",
+    names: /\b(?:bench press|floor press|push-ups?)\b/i,
+  },
+  {
+    label: "row",
+    request: /\brows?\b/i,
+    movement: "pull",
+    names: /\brows?\b/i,
+  },
+  {
+    label: "squat",
+    request: /\bsquats?\b/i,
+    movement: "squat",
+    names: /\bsquats?\b/i,
+  },
+  {
+    label: "hip hinge",
+    request: /\bhip hinges?\b/i,
+    movement: "hinge",
+    names: /\b(?:deadlift|good morning|pull-through)\b/i,
+  },
+] as const
+type MovementPattern = (typeof movementPatterns)[number]
+
+function requestedMovements(
+  input: GenerateOnDemandWorkoutInput
+): MovementPattern[] {
+  // Recognize movement requirements in explicit inclusion clauses, keeping
+  // unrelated mentions in notes or exclusions out of the required list.
+  const inclusions = `${input.prompt}. ${input.tweak ?? ""}`.matchAll(
+    /(?<!don't )(?<!do not )(?<!never )\b(?:include|must have|i want)\s+([^.!?;]+)/gi
+  )
+  const requested = Array.from(
+    inclusions,
+    ([, clause]) =>
+      clause.split(/\b(?:no|not|without|avoid|exclude|skip|except)\b/i)[0]
+  )
+  return movementPatterns.filter(({ request }) =>
+    requested.some((clause) => request.test(clause))
+  )
+}
+
+function matchesMovement(
+  exercise: ExerciseInfo,
+  pattern: MovementPattern
+): boolean {
+  return (
+    exercise.movement === pattern.movement && pattern.names.test(exercise.name)
+  )
+}
+
+export function usesRequestedEquipment(
+  input: GenerateOnDemandWorkoutInput,
+  exercise: ExerciseInfo
+): boolean {
+  const dumbbellsOnly =
+    /\b(?:dumbbells?[- ]only|only dumbbells?|use (?:a )?dumbbells? for (?:every|each|all) exercise(?:s)?)\b/i.test(
+      `${input.prompt}. ${input.tweak ?? ""}`
+    )
+  return (
+    !dumbbellsOnly ||
+    (exercise.equipment.includes("dumbbell") &&
+      exercise.equipment.every((item) => item === "dumbbell"))
+  )
+}
+
 function recognized(
   text: string,
   soreness = false
@@ -103,6 +173,7 @@ export function eligibleSelection(
   const requirements = selectionRequirements(input)
   return library.filter(
     (exercise) =>
+      usesRequestedEquipment(input, exercise) &&
       ![...requirements.sore, ...requirements.excluded].some((group) =>
         matches(exercise, group)
       )
@@ -115,13 +186,74 @@ export function selectionAvailabilityErrors(
 ): string[] {
   const { focus, sore } = selectionRequirements(input)
   const eligible = eligibleSelection(input, library)
-  return focus
+  const focusErrors = focus
     .filter((group) => !eligible.some((exercise) => matches(exercise, group)))
     .map((group) =>
       sore.length && library.some((exercise) => matches(exercise, group))
         ? `Cannot satisfy ${group} focus while avoiding reported soreness (${sore.join(", ")}). Change the focus or wait until soreness resolves.`
         : `No eligible ${group} exercise is available. Change the focus or available equipment.`
     )
+  const movementErrors = requestedMovements(input)
+    .filter(
+      (pattern) => !eligible.some((entry) => matchesMovement(entry, pattern))
+    )
+    .map(
+      ({ label }) =>
+        `No eligible ${label} is available with the requested equipment and restrictions.`
+    )
+  return [...focusErrors, ...movementErrors]
+}
+
+export function rotateExerciseLibrary(
+  input: GenerateOnDemandWorkoutInput,
+  library: ExerciseInfo[],
+  previousIds: readonly string[]
+): ExerciseInfo[] {
+  const tweak = input.tweak?.trim() ?? ""
+  const request = `${input.prompt}. ${tweak}`.toLowerCase()
+  const wantsDifferentExercises =
+    /\b(?:different|new|other|alternative) (?:\w+ ){0,2}(?:exercises|movements|lifts)\b|\b(?:rotate|swap|replace|change|vary)(?: the)? (?:exercises|movements|lifts)\b|\b(?:more|some) variety\b/i.test(
+      tweak
+    )
+  if (
+    !previousIds.length ||
+    (tweak && !wantsDifferentExercises) ||
+    /\b(?:same exercises|same lifts|keep (?:all |the )?exercises)\b/i.test(
+      request
+    )
+  )
+    return library
+
+  const previous = new Set(previousIds)
+  const eligible = eligibleSelection(input, library)
+  const alternatives = eligible.filter((entry) => !previous.has(entry.id))
+  const assigned = new Set<string>()
+  const movements = requestedMovements(input)
+  let candidates = library
+  for (const entry of eligible) {
+    if (!previous.has(entry.id) || request.includes(entry.name.toLowerCase()))
+      continue
+
+    const replacement = alternatives.find(
+      (option) =>
+        !assigned.has(option.id) &&
+        option.movement === entry.movement &&
+        movements.every(
+          (pattern) =>
+            !matchesMovement(entry, pattern) || matchesMovement(option, pattern)
+        ) &&
+        option.primaryMuscles.some((muscle) =>
+          entry.primaryMuscles.includes(muscle)
+        )
+    )
+    if (!replacement) continue
+
+    const remaining = candidates.filter((option) => option.id !== entry.id)
+    if (selectionAvailabilityErrors(input, remaining).length) continue
+    candidates = remaining
+    assigned.add(replacement.id)
+  }
+  return candidates
 }
 
 export function validateSelection(
@@ -135,6 +267,13 @@ export function validateSelection(
     exercise: library.find((item) => item.id === entry.exerciseId),
   }))
   const errors: string[] = []
+  for (const pattern of requestedMovements(input))
+    if (
+      !selected.some(
+        ({ exercise }) => exercise && matchesMovement(exercise, pattern)
+      )
+    )
+      errors.push(`Missing requested movement: ${pattern.label}.`)
   for (const group of focus)
     if (
       !selected.some(
@@ -158,6 +297,10 @@ export function validateSelection(
     errors.push(`A majority of sets must target ${focus.join(", ")}.`)
   for (const entry of selected)
     if (entry.exercise) {
+      if (!usesRequestedEquipment(input, entry.exercise))
+        errors.push(
+          `${entry.exercise.name} does not use the requested dumbbell-only equipment.`
+        )
       const blocked = [...new Set([...sore, ...excluded])].filter((group) =>
         matches(entry.exercise!, group)
       )
@@ -165,6 +308,9 @@ export function validateSelection(
         errors.push(
           `${entry.exercise.name} targets excluded or sore muscle groups: ${blocked.join(", ")}.`
         )
-    }
+    } else if (input.regenerateFromId)
+      errors.push(
+        `Exercise ID ${entry.exerciseId} is outside the eligible library.`
+      )
   return errors
 }

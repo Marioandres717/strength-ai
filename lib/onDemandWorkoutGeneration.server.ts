@@ -63,7 +63,9 @@ import {
 import type { GenerationReceipt } from "./onDemandWorkoutRecovery.server"
 import {
   eligibleSelection,
+  rotateExerciseLibrary,
   selectionAvailabilityErrors,
+  usesRequestedEquipment,
   validateSelection,
 } from "./onDemandSelectionPolicy"
 
@@ -315,17 +317,26 @@ export function buildGenerationContext(
             : ("fallback" as const),
     },
   }
-  const library = catalog
-    .filter((e) => hasExerciseEquipment(e.equipment, equipment))
+  const priorDefinition = input.regenerateFromId
+    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
+    : null
+  const equipmentLibrary = catalog
+    .filter(
+      (e) =>
+        hasExerciseEquipment(e.equipment, equipment) &&
+        usesRequestedEquipment(input, e)
+    )
     .map((e) => ({
       ...e,
       equipment: e.equipment.filter((k) => k !== "bodyweight"),
     }))
-  if (!library.length)
+  if (!equipmentLibrary.length)
     throw new Error("No supported exercises match this equipment.")
-  const priorDefinition = input.regenerateFromId
-    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
-    : null
+  const library = rotateExerciseLibrary(
+    input,
+    equipmentLibrary,
+    priorDefinition?.exercises.map((entry) => entry.exercise.id) ?? []
+  )
   const history = workoutHistory(database)
   const units = input.units ?? profile?.units ?? "kg"
   const baselines: OnDemandWorkoutGenerationContext["baselines"] =

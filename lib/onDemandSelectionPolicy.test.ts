@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
+import { exercises } from "../data/exercises"
 import {
   eligibleSelection,
+  rotateExerciseLibrary,
   selectionAvailabilityErrors,
   selectionRequirements,
   validateSelection,
@@ -78,5 +80,111 @@ describe("exercise selection policy", () => {
     expect(
       selectionAvailabilityErrors(input("core"), library.slice(1))[0]
     ).toContain("No eligible core")
+  })
+
+  it("rotates previous exercises when distinct eligible alternatives cover their roles", () => {
+    const candidates = [
+      ...library,
+      { ...library[0], id: "dead-bug", name: "Dead Bug" },
+      { ...library[1], id: "lunge", name: "Reverse Lunge" },
+      {
+        ...library[1],
+        id: "hinge",
+        name: "Deadlift",
+        movement: "hinge" as const,
+      },
+    ]
+    expect(
+      rotateExerciseLibrary(input("legs and core"), candidates, [
+        "abs",
+        "squat",
+        "chest",
+      ]).map((entry) => entry.id)
+    ).toEqual(["chest", "dead-bug", "lunge", "hinge"])
+    expect(
+      rotateExerciseLibrary(
+        {
+          ...input("legs and core with Reverse Crunch"),
+          tweak: "Use different exercises with the same movements",
+        },
+        candidates,
+        ["abs", "squat"]
+      ).map((entry) => entry.id)
+    ).toEqual(["abs", "chest", "dead-bug", "lunge", "hinge"])
+    expect(
+      rotateExerciseLibrary(
+        { ...input("legs and core"), tweak: "Use shorter rests" },
+        candidates,
+        ["abs", "squat"]
+      )
+    ).toEqual(candidates)
+  })
+
+  it("keeps a repeat when two previous exercises share a single eligible alternative", () => {
+    const candidates = [
+      ...library,
+      { ...library[0], id: "dead-bug", name: "Dead Bug" },
+      { ...library[0], id: "heel-tap", name: "Heel Tap" },
+    ]
+    expect(
+      rotateExerciseLibrary(input("core"), candidates, ["abs", "heel-tap"]).map(
+        (entry) => entry.id
+      )
+    ).toEqual(["squat", "chest", "dead-bug", "heel-tap"])
+  })
+
+  it("rotates dumbbell-only lifts within the requested movement patterns", () => {
+    const request = input(
+      "Dumbbells-only full body. Include a horizontal press, a row, a squat, and a hip hinge."
+    )
+    const candidates = exercises.map((entry) => ({ ...entry, id: entry.name }))
+    const previous = [
+      "Dumbbell Floor Press",
+      "One-Arm Dumbbell Row",
+      "Goblet Squat",
+      "Dumbbell Romanian Deadlift",
+    ]
+    const alternatives = [
+      "Dumbbell Squeeze Floor Press",
+      "Bent-Over Dumbbell Row",
+      "Dumbbell Front Squat",
+      "Kickstand Dumbbell Romanian Deadlift",
+    ]
+    const describeSets = (names: string[]) =>
+      names.map((exerciseId) => ({ exerciseId, sets: 2 }))
+    const eligible = eligibleSelection(request, candidates)
+    expect(
+      eligible.every((entry) => entry.equipment.join() === "dumbbell")
+    ).toBe(true)
+    const rotated = rotateExerciseLibrary(request, eligible, previous)
+    expect(rotated.filter((entry) => previous.includes(entry.id))).toEqual([])
+    expect(
+      validateSelection(request, rotated, describeSets(alternatives))
+    ).toEqual([])
+    expect(
+      rotateExerciseLibrary(
+        request,
+        eligible.filter((entry) => entry.id !== alternatives[0]),
+        previous
+      ).map((entry) => entry.id)
+    ).toContain(previous[0])
+    expect(
+      validateSelection(
+        request,
+        candidates,
+        describeSets([
+          "Dumbbell Shoulder Press",
+          previous[1],
+          "Reverse Lunge",
+          "Glute Bridge",
+        ])
+      )
+    ).toEqual([
+      "Missing requested movement: horizontal press.",
+      "Missing requested movement: squat.",
+      "Missing requested movement: hip hinge.",
+      "Reverse Lunge does not use the requested dumbbell-only equipment.",
+      "Glute Bridge does not use the requested dumbbell-only equipment.",
+    ])
   })
 })
