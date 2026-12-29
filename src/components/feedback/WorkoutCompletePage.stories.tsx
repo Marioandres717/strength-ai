@@ -40,3 +40,29 @@ export const PendingSync: Story = {
     pendingSync: true,
   },
 }
+
+export const OnDemandComplete: Story = {
+  args: {
+    sessionName: "Chest, Biceps & Core",
+    returnTo: "/on-demand-workouts",
+    progressionChanges: [],
+    telemetry: {
+      volumeKg: 5520,
+      setsLogged: 38,
+      elapsedSeconds: 4560,
+      averageRir: 1.8,
+    },
+    onDemandSummary: {
+      effort: "intense",
+      exerciseCount: 12,
+      totalHoldSeconds: 152,
+      blocks: [
+        { id: "press", title: "Heavy presses", completed: true },
+        { id: "chest", title: "Chest superset", completed: true },
+        { id: "arms", title: "Arms superset", completed: true },
+        { id: "biceps", title: "Biceps finisher", completed: true },
+        { id: "core", title: "Core circuit", completed: true },
+      ],
+    },
+  },
+}

@@ -4,8 +4,57 @@ import { suggestLoad } from "./loadSuggestions"
 import { canApplyProgramRules } from "./rules"
 import { fromKg } from "../src/lib/weightUnits"
 import { parseOnDemandWorkoutPrompt } from "../src/types/on-demand-workout"
+import {
+  ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+  FLAT_WORKOUT_GENERATION_PROMPT,
+  ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+} from "./prompts"
 
 describe("on-demand workout policies", () => {
+  it("uses upper reps and the straight setup fallback without overriding explicit transitions", () => {
+    const entries = ["a", "b"].map((exerciseId) => ({
+      exerciseId,
+      sets: 1,
+      repRange: "8-20",
+      restSeconds: 90,
+    }))
+    const straight = (transitionSeconds: number) =>
+      estimateOnDemandWorkoutDuration(entries, [
+        {
+          id: "A",
+          title: "Main",
+          orderIndex: 0,
+          format: "straight",
+          purpose: "primary",
+          exerciseIds: ["a", "b"],
+          rounds: 1,
+          recoverySeconds: 0,
+          transitionSeconds,
+        },
+      ])
+    expect(straight(0)).toBe(610)
+    expect(straight(15)).toBe(565)
+    expect(estimateOnDemandWorkoutDuration(entries)).toBe(610)
+    for (const prompt of [
+      ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+      ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+    ]) {
+      expect(prompt).toContain("60 seconds when transitionSeconds is zero")
+      expect(prompt).toContain("upper end of each repRange")
+      expect(prompt).toContain("zero means immediate")
+    }
+    for (const prompt of [
+      FLAT_WORKOUT_GENERATION_PROMPT,
+      FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+    ]) {
+      expect(prompt).toContain("60 seconds between exercises")
+      expect(prompt).toContain("upper end of each repRange")
+      expect(prompt).not.toMatch(
+        /every prescription needs a target|empty exercises and blocks/i
+      )
+    }
+  })
   it("includes the rest after exercise transitions but not the final workout set", () => {
     expect(
       estimateOnDemandWorkoutDuration([
@@ -13,6 +62,41 @@ describe("on-demand workout policies", () => {
         { sets: 1, repRange: "4-6", restSeconds: 120 },
       ])
     ).toBe(300 + 80 + 120 + 24 + 60)
+  })
+  it("uses upper-end reps and holds, both sides, station transitions and round recovery", () => {
+    const duration = estimateOnDemandWorkoutDuration(
+      [
+        {
+          exerciseId: "plank",
+          sets: 2,
+          repRange: "",
+          restSeconds: 120,
+          target: { kind: "duration", minSeconds: 45, maxSeconds: 60 },
+        },
+        {
+          exerciseId: "lunge",
+          sets: 2,
+          repRange: "8-10",
+          restSeconds: 120,
+          unilateral: true,
+        },
+        { exerciseId: "crunch", sets: 2, repRange: "8-10", restSeconds: 120 },
+      ],
+      [
+        {
+          id: "core",
+          orderIndex: 0,
+          title: "Circuit",
+          format: "circuit",
+          purpose: "finisher",
+          exerciseIds: ["lunge", "crunch", "plank"],
+          rounds: 2,
+          transitionSeconds: 15,
+          recoverySeconds: 45,
+        },
+      ]
+    )
+    expect(duration).toBe(300 + 2 * (60 + 80 + 40) + 4 * 15 + 45)
   })
   it("uses median working load and reduces stale/under-target history only once", () => {
     const history = {

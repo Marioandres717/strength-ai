@@ -4,8 +4,16 @@ import type {
 } from "../src/types/on-demand-workout"
 import { constraintsSchema } from "../src/types/on-demand-workout"
 import {
+  exerciseTargetSchema,
+  workoutBlockSchema,
+  workoutEffortSchema,
+} from "../src/types/workout-blocks"
+import {
   ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+  LOCAL_WORKOUT_CHOICES_PROMPT,
   ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_RECONSIDERATION_PROMPT,
+  FLAT_WORKOUT_GENERATION_PROMPT,
   buildOnDemandWorkoutUserMessage,
 } from "./prompts"
 import Anthropic, {
@@ -22,6 +30,8 @@ import OpenAI, {
 import { zodTextFormat } from "openai/helpers/zod"
 import { z } from "zod"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
+import { generationWorkoutDuration } from "./onDemandWorkoutProgramming"
+import { planLocalLayout } from "./onDemandWorkoutLayout"
 import {
   hasExerciseEquipment,
   missingTargetCoverage,
@@ -846,7 +856,23 @@ export async function generatePlan(
           userPrompt +
           "\n\nRepair these sessions only:\n" +
           JSON.stringify(
-            [...repairs].map(([slotId, repair]) => ({ slotId, ...repair }))
+            [...repairs].map(([slotId, repair]) => ({
+              slotId,
+              ...repair,
+              ...(aiProvider instanceof OllamaProvider && {
+                requiredExerciseChoices: repair.requiredTargets.map(
+                  (target) => ({
+                    target,
+                    includeAtLeastOneOf: eligible
+                      .filter(
+                        (entry) =>
+                          !missingTargetCoverage([target], [entry]).length
+                      )
+                      .map((entry) => entry.name),
+                  })
+                ),
+              }),
+            }))
           ),
         schemaName: "workout_plan_session_repair",
         schema: PlanRepairSchema.extend({
@@ -967,13 +993,26 @@ const OnDemandExerciseSchema = z.object({
   rirTarget: z.number().int().min(0).max(5),
   restSeconds: z.number().int().min(30).max(600),
   coachNote: z.string().min(1).max(400),
+  target: exerciseTargetSchema.optional(),
 })
 
+const StructuredOnDemandExerciseSchema = OnDemandExerciseSchema.required({
+  target: true,
+})
+const OnDemandBlocksSchema = z.array(workoutBlockSchema).max(12)
+const FlatExerciseSchema = OnDemandExerciseSchema.omit({ target: true })
+
 export const OnDemandReconsiderationSchema = z.object({
-  exercises: z.array(OnDemandExerciseSchema).max(12),
+  exercises: z.array(FlatExerciseSchema).max(12),
   title: z.string().min(1).max(100),
   reasoning: z.string().min(1).max(1000),
 })
+
+const StructuredOnDemandReconsiderationSchema =
+  OnDemandReconsiderationSchema.extend({
+    exercises: z.array(StructuredOnDemandExerciseSchema).max(12),
+    blocks: OnDemandBlocksSchema,
+  })
 
 const OnDemandWorkoutDraft = z.object({
   status: z.literal("workout"),
@@ -982,6 +1021,7 @@ const OnDemandWorkoutDraft = z.object({
   reasoning: z.string().min(1).max(1000),
   resolvedConstraints: constraintsSchema,
   exercises: z.array(OnDemandExerciseSchema).min(1).max(12),
+  blocks: OnDemandBlocksSchema.min(1).optional(),
 })
 const OnDemandInfeasible = z.object({
   status: z.literal("infeasible"),
@@ -990,7 +1030,22 @@ const OnDemandInfeasible = z.object({
 
 export const OnDemandWorkoutDraftSchema = z.object({
   result: z.discriminatedUnion("status", [
-    OnDemandWorkoutDraft,
+    OnDemandWorkoutDraft.omit({ blocks: true }).extend({
+      exercises: z.array(FlatExerciseSchema).min(1).max(12),
+    }),
+    OnDemandInfeasible,
+  ]),
+})
+
+const StructuredOnDemandWorkoutDraftSchema = z.object({
+  result: z.discriminatedUnion("status", [
+    OnDemandWorkoutDraft.extend({
+      resolvedConstraints: constraintsSchema.extend({
+        effort: workoutEffortSchema,
+      }),
+      exercises: z.array(StructuredOnDemandExerciseSchema).min(1).max(12),
+      blocks: OnDemandBlocksSchema.min(1),
+    }),
     OnDemandInfeasible,
   ]),
 })
@@ -1007,6 +1062,89 @@ export type OnDemandWorkoutOutput = z.infer<
   typeof OnDemandWorkoutOutputSchema
 >["result"]
 
+async function chooseLocalExercises(
+  provider: AIProvider,
+  input: GenerateOnDemandWorkoutInput,
+  context: OnDemandWorkoutGenerationContext,
+  layout: NonNullable<ReturnType<typeof planLocalLayout>>
+): Promise<OnDemandWorkoutOutput> {
+  const schema = z.object({
+    title: z.string().min(1).max(100),
+    reasoning: z.string().min(1).max(1000),
+    selections: z.object(
+      Object.fromEntries(
+        layout.slots.map(({ key, choices }) => [
+          key,
+          z.object({
+            name: z.enum(choices.map((e) => e.name)),
+            coachNote: z.string().min(1).max(400),
+          }),
+        ])
+      )
+    ),
+  })
+  const { title, reasoning, selections } = await provider.generateObject({
+    systemPrompt: LOCAL_WORKOUT_CHOICES_PROMPT,
+    userPrompt: JSON.stringify({
+      prompt: input.prompt,
+      constraints: context.constraints,
+      profile: context.profile,
+      recentHistory: context.recentHistory,
+      slots: layout.slots.map(({ key, choices, prescription: p }) => {
+        const block = layout.blocks.find((b) =>
+          b.exerciseIds.includes(p.exerciseId)
+        )
+        return {
+          key,
+          block: block?.title,
+          format: block?.format,
+          sets: p.sets,
+          target: p.target,
+          choices: choices.map(({ name, equipment }) => ({ name, equipment })),
+        }
+      }),
+    }),
+    schemaName: "on_demand_workout_choices",
+    schema,
+    maxOutputTokens: 3072,
+    maxRetries: 0,
+  })
+  const ids = new Map<string, string>()
+  const exercises = layout.slots.map(({ key, choices, prescription }) => {
+    const selection = selections[key]
+    const selected = choices.find((e) => e.name === selection.name)
+    if (!selected)
+      throw new AICallError("VALIDATION_ERROR", "Invalid exercise choice.")
+    ids.set(prescription.exerciseId, selected.id)
+    return {
+      ...prescription,
+      exerciseId: selected.id,
+      loadKg: context.baselines[selected.id].loadKg,
+      coachNote: selection.coachNote,
+    }
+  })
+  const blocks = layout.blocks.map((block) => ({
+    ...block,
+    exerciseIds: block.exerciseIds.map((id) => ids.get(id) ?? id),
+  }))
+  return OnDemandWorkoutOutputSchema.parse({
+    result: {
+      status: "workout",
+      title,
+      reasoning,
+      focus: context.constraints.focus,
+      resolvedConstraints: context.constraints,
+      exercises,
+      ...(context.constraints.effort && { blocks }),
+      estimatedDurationSeconds: generationWorkoutDuration(
+        exercises,
+        blocks,
+        context
+      ),
+    },
+  }).result
+}
+
 export async function generateOnDemandWorkout(
   input: GenerateOnDemandWorkoutInput,
   context: OnDemandWorkoutGenerationContext,
@@ -1015,13 +1153,52 @@ export async function generateOnDemandWorkout(
   const operation = "on-demand"
   const aiProvider = getProvider(operation)
   const start = Date.now()
+  const structured = context.constraints.effort !== undefined
   try {
-    if (reconsider) {
-      const draft = await aiProvider.generateObject({
-        systemPrompt: ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT,
+    if (!reconsider && aiProvider instanceof OllamaProvider) {
+      const layout = planLocalLayout(input, context)
+      if (
+        layout &&
+        (layout.slots.length > 2 ||
+          layout.slots.some((s) => s.choices.length > 1))
+      ) {
+        const result = await chooseLocalExercises(
+          aiProvider,
+          input,
+          context,
+          layout
+        )
+        logSuccess(
+          "generateOnDemandWorkout",
+          Date.now() - start,
+          "validated choices",
+          operation
+        )
+        return result
+      }
+    }
+    // Legacy local drafts have no block controls. Use the compact form, which
+    // can still report infeasibility with an empty exercise list.
+    if (
+      reconsider ||
+      (!structured &&
+        aiProvider instanceof OllamaProvider &&
+        context.library.length > 0)
+    ) {
+      const draft = await aiProvider.generateObject<
+        Pick<
+          z.infer<typeof OnDemandWorkoutDraft>,
+          "title" | "reasoning" | "exercises" | "blocks"
+        >
+      >({
+        systemPrompt: structured
+          ? ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT
+          : FLAT_WORKOUT_RECONSIDERATION_PROMPT,
         userPrompt: buildOnDemandWorkoutUserMessage(input, context),
         schemaName: "on_demand_workout_reconsideration",
-        schema: OnDemandReconsiderationSchema,
+        schema: structured
+          ? StructuredOnDemandReconsiderationSchema
+          : OnDemandReconsiderationSchema,
         maxOutputTokens: 4096,
         maxRetries: 0,
         timeout: 90000,
@@ -1034,8 +1211,10 @@ export async function generateOnDemandWorkout(
               ...draft,
               focus: context.constraints.focus,
               resolvedConstraints: context.constraints,
-              estimatedDurationSeconds: estimateOnDemandWorkoutDuration(
-                draft.exercises
+              estimatedDurationSeconds: generationWorkoutDuration(
+                draft.exercises,
+                draft.blocks,
+                context
               ),
             }
       const validated = OnDemandWorkoutOutputSchema.parse({ result }).result
@@ -1047,11 +1226,19 @@ export async function generateOnDemandWorkout(
       )
       return validated
     }
-    const output = await aiProvider.generateObject({
-      systemPrompt: ON_DEMAND_WORKOUT_GENERATION_PROMPT,
+    const output = await aiProvider.generateObject<{
+      result:
+        | z.infer<typeof OnDemandWorkoutDraft>
+        | z.infer<typeof OnDemandInfeasible>
+    }>({
+      systemPrompt: structured
+        ? ON_DEMAND_WORKOUT_GENERATION_PROMPT
+        : FLAT_WORKOUT_GENERATION_PROMPT,
       userPrompt: buildOnDemandWorkoutUserMessage(input, context),
       schemaName: "on_demand_workout",
-      schema: OnDemandWorkoutDraftSchema,
+      schema: structured
+        ? StructuredOnDemandWorkoutDraftSchema
+        : OnDemandWorkoutDraftSchema,
       maxOutputTokens: 4096,
       maxRetries: 0,
       timeout: 90000,
@@ -1067,8 +1254,10 @@ export async function generateOnDemandWorkout(
       ? result
       : {
           ...result,
-          estimatedDurationSeconds: estimateOnDemandWorkoutDuration(
-            result.exercises
+          estimatedDurationSeconds: generationWorkoutDuration(
+            result.exercises,
+            result.blocks,
+            context
           ),
         }
   } catch (error) {

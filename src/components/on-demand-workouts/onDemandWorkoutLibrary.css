@@ -8,7 +8,7 @@
   min-height: calc(100dvh - 3.5rem);
   max-width: 28rem;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1rem;
   margin-inline: auto;
   border-inline: 1px solid var(--color-edge);
   background: var(--color-panel);
@@ -33,6 +33,44 @@
   font-size: 1.25rem;
   font-weight: 750;
   white-space: normal;
+}
+
+.workout-library .library-search,
+.workout-library .library-filter {
+  border-color: var(--color-edge-strong);
+  background: var(--color-elevated);
+  color: var(--color-body-text);
+}
+
+.workout-library .library-filter[aria-pressed="true"] {
+  border-color: var(--color-mint);
+  background: var(--color-selected);
+  color: var(--color-mint-bright);
+}
+
+.library-effort {
+  border-radius: 0.375rem;
+  background: var(--color-selected);
+  padding: 0.125rem 0.4375rem;
+  color: var(--color-mint-bright);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  line-height: 1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.library-effort[data-effort="easy"] {
+  color: #a7dfc0;
+}
+
+.library-effort[data-effort="hard"] {
+  background: rgb(217 171 104 / 12%);
+  color: #efc487;
+}
+
+.library-effort[data-effort="intense"] {
+  background: rgb(111 255 219 / 12%);
 }
 
 .workout-library .library-card {
@@ -138,7 +176,25 @@
   color: var(--color-secondary-text);
 }
 
-.workout-library :is(a, button):focus-visible {
+.workout-library :is(a, button, input):focus-visible {
   outline: 2px solid var(--color-mint-bright);
   outline-offset: 3px;
+}
+
+.library-action-tray {
+  margin-top: auto;
+}
+
+@media (min-height: 701px) {
+  html:has(.workout-library) {
+    scroll-padding-bottom: 6rem;
+  }
+
+  .library-action-tray {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding-block: 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+    background: var(--color-panel);
+  }
 }

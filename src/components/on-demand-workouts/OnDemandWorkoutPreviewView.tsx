@@ -9,7 +9,9 @@ import {
   Clock3,
   CloudDownload,
   Dumbbell,
+  Layers,
   ListChecks,
+  MoreHorizontal,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -19,10 +21,12 @@ import {
 import { Button } from "../ui/button"
 import { Alert, AlertTitle, AlertDescription } from "../ui/alert"
 import type { OnDemandWorkoutPreview } from "../../types/on-demand-workout"
-import type { ExerciseInfo, SessionExercise } from "../../types/session"
+import type { SessionExercise } from "../../types/session"
+import type { WorkoutBlock } from "../../types/workout-blocks"
 import { prescriptionId } from "../../types/session"
 import { formatWeight } from "../../lib/weightUnits"
 import { WorkoutEditorHeader } from "./WorkoutEditorHeader"
+import { effortLabel } from "./workoutEffortOptions"
 import "./onDemandWorkoutPreview.css"
 
 const focusLabels = {
@@ -55,8 +59,21 @@ export function OnDemandWorkoutPreviewView({
   onDelete,
 }: PreviewViewProps) {
   const [deleting, setDeleting] = useState(false)
-  const { constraints, exercises } = preview
+  const { constraints, exercises, snapshot } = preview
+  const structuredSnapshot = snapshot.version === 2 ? snapshot : undefined
+  const blocks = preview.blocks ?? structuredSnapshot?.blocks
+  const effort = constraints.effort ?? structuredSnapshot?.effort
   const count = exercises.length
+  const workingSets = exercises.reduce(
+    (total, { prescription }) => total + prescription.sets,
+    0
+  )
+  const blockCount = blocks?.length ?? 1
+  const adjusted =
+    effort !== undefined &&
+    constraints.energy !== null &&
+    constraints.energy <= 2
+  const actionState = { canEdit: online && !busy, canRemove: count > 1, onEdit }
 
   return (
     <div className="workout-preview">
@@ -69,6 +86,25 @@ export function OnDemandWorkoutPreviewView({
         </div>
 
         <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {effort && (
+              <span
+                className="preview-effort section-label"
+                data-effort={effort}
+              >
+                {effortLabel(effort)}
+              </span>
+            )}
+            <p className="preview-muted flex items-center gap-1 text-xs font-semibold">
+              <Bolt aria-hidden="true" className="preview-accent size-3.5" />
+              {focusLabels[preview.focus]}
+            </p>
+            {adjusted && (
+              <span className="preview-muted text-xs">
+                Energy {constraints.energy}/5
+              </span>
+            )}
+          </div>
           <h1 className="preview-title">{preview.title}</h1>
           <ul className="flex flex-wrap gap-1.5" aria-label="Workout overview">
             <li className="preview-chip">
@@ -76,24 +112,32 @@ export function OnDemandWorkoutPreviewView({
               {Math.ceil(preview.estimatedDurationSeconds / 60)} min estimate
             </li>
             <li className="preview-chip">
-              <Bolt aria-hidden="true" />
-              {focusLabels[preview.focus]}
+              <Dumbbell aria-hidden="true" />
+              {count} {count === 1 ? "exercise" : "exercises"}
             </li>
             <li className="preview-chip">
-              <Dumbbell aria-hidden="true" />
-              {count} {count === 1 ? "movement" : "movements"}
+              <Layers aria-hidden="true" />
+              {workingSets} {workingSets === 1 ? "set" : "sets"}
             </li>
           </ul>
         </div>
 
-        <section className="preview-rationale flex items-start gap-3 rounded-xl p-4">
+        <section
+          className="preview-rationale flex items-start gap-3 rounded-xl p-4"
+          data-adjusted={adjusted}
+        >
           <span className="preview-rationale-icon flex size-9 shrink-0 items-center justify-center rounded-lg">
             <Sparkles aria-hidden="true" className="size-5" />
           </span>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="section-label preview-accent leading-3.5">
-              AI Rationale &amp; Programming
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="section-label preview-accent leading-3.5">
+                {adjusted ? "Coach note" : "AI rationale & programming"}
+              </h2>
+              {adjusted && (
+                <span className="preview-adjusted section-label">Adjusted</span>
+              )}
+            </div>
             <p className="text-sm leading-5">{preview.reasoning}</p>
             {preview.editKind === "preview_edit" && (
               <p className="preview-muted text-xs">
@@ -138,31 +182,38 @@ export function OnDemandWorkoutPreviewView({
         )}
 
         <section aria-labelledby="preview-movements">
-          <h2
-            id="preview-movements"
-            className="mb-2 text-[22px] font-bold tracking-tight"
-          >
-            Planned Movements
-          </h2>
-          <ol className="flex flex-col gap-2">
-            {exercises.map((entry, index) => {
-              const id = prescriptionId(entry.prescription.ref)
-              return (
-                <li key={id}>
-                  <PreviewMovement
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
+            <h2
+              id="preview-movements"
+              className="text-[22px] font-bold tracking-tight"
+            >
+              Planned Movements
+            </h2>
+            <p className="preview-muted text-xs font-semibold">
+              {blockCount} {blockCount === 1 ? "block" : "blocks"}
+              {!blocks?.length && " · Straight sets"}
+            </p>
+          </div>
+          {blocks?.length ? (
+            <StructuredMovements
+              preview={preview}
+              blocks={blocks}
+              {...actionState}
+            />
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {exercises.map((entry, index) => (
+                <li key={prescriptionId(entry.prescription.ref)}>
+                  <LegacyPreviewMovement
                     entry={entry}
                     number={index + 1}
-                    units={preview.units}
-                    alternatives={preview.alternatives[id] ?? []}
-                    canEdit={online && !busy}
-                    canRemove={count > 1}
-                    onSwap={(replacement) => onEdit(id, replacement)}
-                    onRemove={() => onEdit(id)}
+                    preview={preview}
+                    {...actionState}
                   />
                 </li>
-              )
-            })}
-          </ol>
+              ))}
+            </ol>
+          )}
         </section>
 
         {deleting ? (
@@ -289,26 +340,164 @@ function PreviewParameter({
   )
 }
 
-function PreviewMovement({
-  entry: { exercise, prescription },
-  number,
-  units,
-  alternatives,
-  canEdit,
-  canRemove,
-  onSwap,
-  onRemove,
-}: {
-  entry: SessionExercise
-  number: number
-  units: OnDemandWorkoutPreview["units"]
-  alternatives: ExerciseInfo[]
+type PreviewActions = Pick<PreviewViewProps, "onEdit"> & {
   canEdit: boolean
   canRemove: boolean
-  onSwap: (replacement: string) => void
-  onRemove: () => void
+}
+
+type MovementProps = PreviewActions & {
+  entry: SessionExercise
+  preview: OnDemandWorkoutPreview
+}
+
+function StructuredMovements({
+  preview,
+  blocks,
+  ...actions
+}: PreviewActions & {
+  preview: OnDemandWorkoutPreview
+  blocks: WorkoutBlock[]
 }) {
-  const weight = formatWeight(prescription.loadKg, units)
+  const byId = new Map(
+    preview.exercises.map((entry) => [entry.exercise.id, entry])
+  )
+  return (
+    <ol className="flex flex-col gap-3">
+      {[...blocks]
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((block, index) => {
+          const letter = String.fromCharCode(65 + index)
+          const paired = block.format !== "straight"
+          const format = block.format === "superset" ? "Superset" : "Circuit"
+          return (
+            <li
+              className="preview-panel preview-block overflow-hidden rounded-xl"
+              key={block.id}
+              data-purpose={block.purpose}
+            >
+              <div className="flex flex-col gap-1 px-3 py-2.5">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="preview-movement-number section-label leading-3.5">
+                    Block {letter}
+                  </span>
+                  <h3 className="min-w-0 text-sm font-extrabold wrap-anywhere">
+                    {block.title}
+                  </h3>
+                  {block.purpose === "finisher" && (
+                    <span className="preview-finisher section-label">
+                      Finisher
+                    </span>
+                  )}
+                </div>
+                <p className="preview-muted text-xs">
+                  {paired
+                    ? `${format} · ${block.rounds} rounds · ${block.recoverySeconds}s round recovery`
+                    : "Straight sets"}
+                  {paired &&
+                    block.transitionSeconds > 0 &&
+                    ` · ${block.transitionSeconds}s transition`}
+                </p>
+              </div>
+              <ol>
+                {block.exerciseIds.map((id, station) => {
+                  const entry = byId.get(id)
+                  if (!entry) return null
+                  return (
+                    <li key={id} className="preview-block-row">
+                      <StructuredMovement
+                        entry={entry}
+                        preview={preview}
+                        station={
+                          paired
+                            ? `${letter}${station + 1}`
+                            : String(station + 1)
+                        }
+                        rounds={paired ? block.rounds : undefined}
+                        {...actions}
+                      />
+                    </li>
+                  )
+                })}
+              </ol>
+            </li>
+          )
+        })}
+    </ol>
+  )
+}
+
+function targetText({ exercise, prescription }: SessionExercise): string {
+  const { target, repRange } = prescription
+  if (target?.kind === "duration")
+    return `${range(target.minSeconds, target.maxSeconds)}s hold`
+  const reps =
+    target?.kind === "reps" ? range(target.min, target.max) : repRange
+  return `${reps} reps${exercise.unilateral ? " per side" : ""}`
+}
+
+function range(min: number, max: number): string {
+  return min === max ? String(min) : `${min}–${max}`
+}
+
+function StructuredMovement({
+  station,
+  rounds,
+  ...props
+}: MovementProps & { station: string; rounds?: number }) {
+  const { entry, preview } = props
+  const { exercise, prescription } = entry
+  const timed = prescription.target?.kind === "duration"
+  return (
+    <div className="relative">
+      <div className="flex min-h-14 items-center gap-2 py-2 pr-12 pl-3">
+        <span className="preview-movement-number section-label shrink-0 tabular-nums">
+          {station}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h4 className="text-sm leading-snug font-bold wrap-anywhere">
+            {exercise.name}
+          </h4>
+          <p className="preview-muted text-xs leading-4 tabular-nums">
+            {rounds === undefined
+              ? `${prescription.sets} sets`
+              : `${rounds} rounds`}
+            {" · "}
+            {targetText(entry)}
+            {rounds === undefined && ` · ${prescription.restSeconds}s rest`}
+            {!timed && ` · ${prescription.rirTarget} RIR`}
+          </p>
+        </div>
+        <span className="preview-accent shrink-0 text-right text-xs font-bold tabular-nums">
+          {!timed &&
+            (prescription.loadBasis === "bodyweight"
+              ? "Bodyweight"
+              : formatWeight(prescription.loadKg, preview.units))}
+        </span>
+      </div>
+      <details>
+        <summary
+          className="preview-movement-options absolute top-0 right-0 grid size-12 cursor-pointer place-items-center rounded-lg"
+          aria-label={`Options for ${exercise.name}`}
+        >
+          <MoreHorizontal aria-hidden="true" className="size-5" />
+        </summary>
+        <div className="flex flex-col gap-2 px-3 pb-2">
+          <CoachCue note={prescription.coachNote} />
+          <MovementActions {...props} />
+        </div>
+      </details>
+    </div>
+  )
+}
+
+function LegacyPreviewMovement({
+  entry,
+  number,
+  ...actions
+}: MovementProps & { number: number }) {
+  const { exercise, prescription } = entry
+  const timed = prescription.target?.kind === "duration"
+  const weight = formatWeight(prescription.loadKg, actions.preview.units)
   let loadSource = "Conservative starting estimate. Adjust as needed."
   if (prescription.loadBasis === "history") {
     loadSource = prescription.loadHistoryAt
@@ -320,8 +509,14 @@ function PreviewMovement({
 
   const metrics = [
     { label: "Sets", value: prescription.sets },
-    { label: "Reps", value: prescription.repRange },
-    { label: "Load", value: weight },
+    {
+      label: timed ? "Hold" : "Reps",
+      value:
+        timed || exercise.unilateral
+          ? targetText(entry)
+          : prescription.repRange,
+    },
+    ...(!timed ? [{ label: "Load", value: weight }] : []),
     { label: "Rest", value: `${prescription.restSeconds}s` },
   ]
 
@@ -356,53 +551,78 @@ function PreviewMovement({
           </div>
         ))}
       </dl>
-      <p className="preview-muted text-xs leading-4">
-        {prescription.rirTarget} RIR · {loadSource}
-      </p>
-      {prescription.coachNote && (
-        <p className="preview-cue flex items-start gap-2 rounded-lg p-2 text-xs leading-4">
-          <ListChecks
-            aria-hidden="true"
-            className="preview-accent size-4 shrink-0"
-          />
-          {prescription.coachNote}
+      {!timed && (
+        <p className="preview-muted text-xs leading-4">
+          {prescription.rirTarget} RIR · {loadSource}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {alternatives.length > 0 && (
-          <label className="preview-swap flex min-w-0 flex-wrap items-center gap-2 text-sm">
-            <span className="flex items-center gap-1">
-              <ArrowRightLeft aria-hidden="true" className="size-4" /> Swap
-            </span>
-            <select
-              aria-label={`Replace ${exercise.name}`}
-              disabled={!canEdit}
-              value=""
-              onChange={(event) => {
-                if (event.target.value) onSwap(event.target.value)
-              }}
-              className="preview-select min-h-11 max-w-full rounded-lg px-2"
-            >
-              <option value="">Choose replacement</option>
-              {alternatives.map((alternative) => (
-                <option key={alternative.id} value={alternative.id}>
-                  {alternative.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          className="preview-quiet min-h-11"
-          aria-label={`Remove ${exercise.name}`}
-          disabled={!canEdit || !canRemove}
-          onClick={onRemove}
-        >
-          Remove
-        </Button>
-      </div>
+      <CoachCue note={prescription.coachNote} />
+      <MovementActions entry={entry} {...actions} />
+    </div>
+  )
+}
+
+function CoachCue({ note }: { note: string | null | undefined }) {
+  if (!note) return null
+  return (
+    <p className="preview-cue flex items-start gap-2 rounded-lg p-2 text-xs leading-4">
+      <ListChecks
+        aria-hidden="true"
+        className="preview-accent size-4 shrink-0"
+      />
+      {note}
+    </p>
+  )
+}
+
+function MovementActions({
+  entry: { exercise, prescription },
+  preview,
+  canEdit,
+  canRemove,
+  onEdit,
+}: MovementProps) {
+  const id = prescriptionId(prescription.ref)
+  const measurement =
+    prescription.target?.kind ?? exercise.measurement ?? "reps"
+  const alternatives = (preview.alternatives[id] ?? []).filter(
+    (alternative) => (alternative.measurement ?? "reps") === measurement
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {alternatives.length > 0 && (
+        <label className="preview-swap flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          <span className="flex items-center gap-1">
+            <ArrowRightLeft aria-hidden="true" className="size-4" /> Swap
+          </span>
+          <select
+            aria-label={`Replace ${exercise.name}`}
+            disabled={!canEdit}
+            value=""
+            onChange={(event) => {
+              if (event.target.value) onEdit(id, event.target.value)
+            }}
+            className="preview-select min-h-11 max-w-full rounded-lg px-2"
+          >
+            <option value="">Choose replacement</option>
+            {alternatives.map((alternative) => (
+              <option key={alternative.id} value={alternative.id}>
+                {alternative.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        className="preview-quiet min-h-11"
+        aria-label={`Remove ${exercise.name}`}
+        disabled={!canEdit || !canRemove}
+        onClick={() => onEdit(id)}
+      >
+        Remove
+      </Button>
     </div>
   )
 }

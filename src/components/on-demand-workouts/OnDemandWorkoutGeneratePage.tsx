@@ -16,14 +16,17 @@ import type {
   GenerationRequestSummary,
   GenerateOnDemandWorkoutInput,
 } from "../../types/on-demand-workout"
+import type { WorkoutEffort } from "../../types/workout-blocks"
 
 export function OnDemandWorkoutGeneratePage({
   regenerateFromId,
   defaults,
   initialPrompt,
+  initialEffort,
 }: {
   defaults?: Awaited<ReturnType<typeof getOnDemandWorkoutDefaultsFn>>
   initialPrompt?: string
+  initialEffort?: WorkoutEffort
   regenerateFromId?: string
 }) {
   const [result, setResult] = useState<GenerationResult | null>(null)
@@ -168,6 +171,7 @@ export function OnDemandWorkoutGeneratePage({
     <OnDemandWorkoutGenerator
       defaults={defaults}
       initialPrompt={initialPrompt}
+      initialEffort={initialEffort}
       regenerateFromId={regenerateFromId}
       busy={busy}
       checking={checking}

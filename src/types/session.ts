@@ -1,3 +1,9 @@
+import type {
+  ExerciseTarget,
+  WorkoutBlock,
+  WorkoutEffort,
+} from "./workout-blocks"
+
 type SessionSource =
   | { kind: "planned"; sessionTemplateId: string; programId: string }
   | {
@@ -33,6 +39,7 @@ interface SessionPrescription {
   orderIndex: number
   sets: number
   repRange: string
+  target?: ExerciseTarget
   loadKg: number
   rirTarget: number
   restSeconds: number
@@ -47,6 +54,9 @@ export interface ExerciseInfo {
   movement: "squat" | "hinge" | "push" | "pull" | "carry" | "isolation"
   primaryMuscles: string[]
   equipment: string[]
+  measurement?: "reps" | "duration"
+  unilateral?: boolean
+  onDemandOnly?: boolean
 }
 
 export interface SessionExercise {
@@ -62,6 +72,7 @@ export interface PersistedSet {
   weightKg: number
   reps: number
   rirActual: number
+  durationSeconds?: number | null
   loggedAt: Date
 }
 
@@ -77,11 +88,12 @@ export interface SessionRun {
   completedAt?: Date | null
   exercises: SessionExercise[]
   persistedSets: PersistedSet[]
-  snapshot?: OnDemandWorkoutRunSnapshotV1
+  snapshot?: OnDemandWorkoutRunSnapshot
+  blocks?: WorkoutBlock[]
+  effort?: WorkoutEffort
 }
 
-export interface OnDemandWorkoutRunSnapshotV1 {
-  version: 1
+interface OnDemandWorkoutRunSnapshotBase {
   revisionId: string
   title: string
   units: "kg" | "lbs"
@@ -89,8 +101,10 @@ export interface OnDemandWorkoutRunSnapshotV1 {
   exercises: {
     onDemandWorkoutExerciseId: string
     exerciseId: string
+    unilateral?: boolean
     sets: number
     repRange: string
+    target?: ExerciseTarget
     loadKg: number
     loadBasis: LoadBasis
     loadHistoryAt: string | null
@@ -99,3 +113,17 @@ export interface OnDemandWorkoutRunSnapshotV1 {
     coachNote: string
   }[]
 }
+
+export interface OnDemandWorkoutRunSnapshotV1 extends OnDemandWorkoutRunSnapshotBase {
+  version: 1
+}
+
+export interface OnDemandWorkoutRunSnapshotV2 extends OnDemandWorkoutRunSnapshotBase {
+  version: 2
+  blocks: WorkoutBlock[]
+  effort: WorkoutEffort
+}
+
+export type OnDemandWorkoutRunSnapshot =
+  | OnDemandWorkoutRunSnapshotV1
+  | OnDemandWorkoutRunSnapshotV2

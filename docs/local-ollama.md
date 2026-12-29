@@ -58,3 +58,21 @@ Remove-Item Env:RUN_OLLAMA_AI_SMOKE
 ```
 
 The evaluation uses synthetic inputs, runs no paid calls, writes no application data, and checks all four operations plus restricted and infeasible requests. It logs timing and quality checks. Review coaching quality separately from schema validity. The paid Anthropic smoke test remains separately gated by `RUN_ON_DEMAND_AI_SMOKE=1`.
+
+### Effort and selection checks
+
+Run the 12 effort scenarios, selection checks and general smoke tests together with the same local model. Serial execution keeps the cold-start test from unloading a model another test is using.
+
+```powershell
+$env:OLLAMA_MODEL = "qwen3:14b"
+$env:OLLAMA_ON_DEMAND_MODEL = "qwen3:14b"
+$env:RUN_OLLAMA_AI_SMOKE = "1"
+$env:RUN_OLLAMA_EFFORT = "1"
+try {
+  pnpm test run lib/ai.ollama.live.test.ts lib/onDemandSelectionPolicy.live.test.ts lib/workoutEffort.live.test.ts --no-file-parallelism
+} finally {
+  Remove-Item Env:RUN_OLLAMA_AI_SMOKE, Env:RUN_OLLAMA_EFFORT
+}
+```
+
+Each effort case seeds an isolated database and exercises generation through saving the preview. The log includes movements, block formats, recovery, set counts, estimated duration and rationale. The optional existing-receipt test runs only if `OLLAMA_RECEIPT_PATH` points to a suitable local receipt.

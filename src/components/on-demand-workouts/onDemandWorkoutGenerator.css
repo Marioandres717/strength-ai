@@ -113,6 +113,82 @@
   visibility: visible;
 }
 
+.workout-generator .generator-effort-card {
+  min-height: 5.25rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  border-color: var(--color-edge-strong);
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  color: var(--color-body-text);
+}
+
+.workout-generator .generator-effort-card:has(:checked) {
+  box-shadow: 0 0 16px rgb(0 229 190 / 14%);
+}
+
+.generator-effort-description {
+  color: var(--color-secondary-text);
+}
+
+.generator-effort-meter {
+  display: inline-flex;
+  height: 1rem;
+  align-items: end;
+  gap: 2px;
+}
+
+.generator-effort-meter > span {
+  width: 3px;
+  height: 25%;
+  border-radius: 1px;
+  background: var(--color-edge-strong);
+}
+
+.generator-effort-meter > span:nth-child(2) {
+  height: 50%;
+}
+
+.generator-effort-meter > span:nth-child(3) {
+  height: 75%;
+}
+
+.generator-effort-meter > span:nth-child(4) {
+  height: 100%;
+}
+
+.generator-effort-meter > [data-filled="true"] {
+  background: currentColor;
+}
+
+.generator-effort-check {
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  border: 1px solid var(--color-edge-strong);
+  border-radius: 50%;
+}
+
+.generator-effort-card:has(:checked) .generator-effort-check {
+  border-color: var(--color-mint);
+  background: var(--color-mint);
+  color: var(--color-on-mint);
+}
+
+.generator-readiness {
+  border-block: 1px solid var(--color-edge);
+}
+
+.generator-readiness > summary {
+  list-style: none;
+}
+
+.generator-readiness[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
 .workout-generator
   :is(.generator-option, .generator-choice, .generator-clear):hover {
   background: var(--color-overlay);
@@ -126,7 +202,8 @@
   color: var(--color-mint-bright);
 }
 
-.workout-generator :is(button, a, input, textarea, select):focus-visible,
+.workout-generator
+  :is(button, a, input, textarea, select, summary):focus-visible,
 .workout-generator .generator-choice:has(:focus-visible) {
   outline: 2px solid var(--color-mint-bright);
   outline-offset: 2px;

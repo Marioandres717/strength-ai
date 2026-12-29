@@ -5,6 +5,7 @@ import {
   Bed,
   Bolt,
   Check,
+  ChevronDown,
   Dumbbell,
   Plus,
   Sparkles,
@@ -12,9 +13,11 @@ import {
   X,
 } from "lucide-react"
 import { exercises } from "../../../data/exercises"
+import { inferWorkoutEffort } from "../../../lib/workoutEffort"
 import type { getOnDemandWorkoutDefaultsFn } from "../../functions/getOnDemandWorkoutDefaults"
 import { parseOnDemandWorkoutPrompt } from "../../types/on-demand-workout"
 import type { GenerateOnDemandWorkoutInput } from "../../types/on-demand-workout"
+import type { WorkoutEffort } from "../../types/workout-blocks"
 import { Button } from "../ui/button"
 import {
   Field,
@@ -27,12 +30,18 @@ import {
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
 import { WorkoutEditorHeader } from "./WorkoutEditorHeader"
+import { effortOptions } from "./workoutEffortOptions"
 import "./onDemandWorkoutGenerator.css"
 
 const equipmentKeys = [
   ...new Set(exercises.flatMap((exercise) => exercise.equipment)),
 ].sort()
-const durations = [20, 30, 45, 60]
+const equipmentPresets = [
+  { label: "Full gym", items: equipmentKeys, icon: Dumbbell },
+  { label: "Home dumbbells", items: ["dumbbell", "bench"], icon: Bolt },
+  { label: "Bodyweight", items: ["bodyweight"], icon: Bed },
+]
+const durations = [30, 45, 60, 90]
 const focuses = [
   { value: "mixed", label: "Mixed" },
   { value: "strength", label: "Strength" },
@@ -68,6 +77,7 @@ type WorkoutRequest = Omit<GenerateOnDemandWorkoutInput, "requestId">
 export function OnDemandWorkoutGenerator({
   defaults,
   initialPrompt,
+  initialEffort,
   regenerateFromId,
   busy = false,
   checking = false,
@@ -76,6 +86,7 @@ export function OnDemandWorkoutGenerator({
 }: {
   defaults?: Awaited<ReturnType<typeof getOnDemandWorkoutDefaultsFn>>
   initialPrompt?: string
+  initialEffort?: WorkoutEffort
   regenerateFromId?: string
   busy?: boolean
   checking?: boolean
@@ -83,6 +94,7 @@ export function OnDemandWorkoutGenerator({
   children?: ReactNode
 }) {
   const [prompt, setPrompt] = useState(initialPrompt ?? "")
+  const [effortOverride, setEffortOverride] = useState<WorkoutEffort>()
   const [timeOverridden, setTimeOverridden] = useState(false)
   const [equipmentOverridden, setEquipmentOverridden] = useState(false)
   const [time, setTime] = useState(String(defaults?.timeMinutes ?? 30))
@@ -98,6 +110,11 @@ export function OnDemandWorkoutGenerator({
   const [soreness, setSoreness] = useState("")
   const [tweak, setTweak] = useState("")
   const promptRef = useRef<HTMLTextAreaElement>(null)
+  const tweakEffort = effortOverride ? undefined : inferWorkoutEffort(tweak)
+  const promptEffort =
+    effortOverride || initialEffort ? undefined : inferWorkoutEffort(prompt)
+  const effort =
+    effortOverride ?? tweakEffort ?? initialEffort ?? promptEffort ?? "moderate"
 
   function updatePrompt(value: string, suggestedEquipment?: string[]) {
     setPrompt(value)
@@ -135,6 +152,7 @@ export function OnDemandWorkoutGenerator({
       experience,
       focus,
       units,
+      ...(effortOverride ? { effort: effortOverride } : {}),
       ...(energy ? { energy: Number(energy) } : {}),
       ...(soreness ? { soreness } : {}),
       ...(regenerateFromId ? { regenerateFromId, tweak } : {}),
@@ -219,8 +237,62 @@ export function OnDemandWorkoutGenerator({
               </div>
             </div>
           </FieldGroup>
+          <FieldSet className="generator-panel relative gap-2">
+            <FieldLegend className="section-label mb-0 px-1 leading-3.5">
+              Effort level
+            </FieldLegend>
+            <div className="grid grid-cols-2 gap-2">
+              {effortOptions.map(({ value, label, description }, index) => (
+                <label
+                  key={value}
+                  className="generator-choice generator-effort-card"
+                >
+                  <input
+                    type="radio"
+                    name="workout-effort"
+                    value={value}
+                    checked={effort === value}
+                    aria-labelledby={`effort-label-${value}`}
+                    aria-describedby={`effort-description-${value}`}
+                    onChange={() => setEffortOverride(value)}
+                    onClick={() => setEffortOverride(value)}
+                  />
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="generator-effort-meter" aria-hidden="true">
+                      {[0, 1, 2, 3].map((bar) => (
+                        <span key={bar} data-filled={bar <= index} />
+                      ))}
+                    </span>
+                    <span className="generator-effort-check" aria-hidden="true">
+                      <Check className="generator-mark size-3" />
+                    </span>
+                  </span>
+                  <span>
+                    <span
+                      id={`effort-label-${value}`}
+                      className="block text-sm font-extrabold"
+                    >
+                      {label}
+                    </span>
+                    <span
+                      id={`effort-description-${value}`}
+                      className="generator-effort-description block text-xs font-medium"
+                    >
+                      {description}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p
+              className="generator-mint absolute -top-2 right-4 text-xs font-semibold"
+              role="status"
+            >
+              {tweakEffort ? "From tweak" : promptEffort ? "From prompt" : ""}
+            </p>
+          </FieldSet>
           <p id="generator-overrides" className="generator-notice text-xs">
-            The settings below take priority over your prompt.
+            Manual selections take priority over your prompt.
           </p>
           <FieldGroup className="generator-panel gap-5">
             <Field className="gap-2">
@@ -324,6 +396,31 @@ export function OnDemandWorkoutGenerator({
                   {equipment.length} selected
                 </p>
               </div>
+              <div
+                role="group"
+                aria-label="Equipment presets"
+                className="grid grid-cols-3 gap-2"
+              >
+                {equipmentPresets.map(({ label, items, icon: Icon }) => (
+                  <Button
+                    key={label}
+                    type="button"
+                    variant="ghost"
+                    className="generator-option min-h-12 flex-col gap-1 px-1 py-2 text-center text-xs whitespace-normal"
+                    aria-pressed={
+                      items.length === equipment.length &&
+                      items.every((item) => equipment.includes(item))
+                    }
+                    onClick={() => {
+                      setEquipmentOverridden(true)
+                      setEquipment(items)
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </Button>
+                ))}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {equipmentKeys.map((key) => {
                   const selected = equipment.includes(key)
@@ -347,59 +444,72 @@ export function OnDemandWorkoutGenerator({
                 })}
               </div>
             </FieldSet>
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="gap-2">
-                <FieldLabel
-                  htmlFor="workout-units"
-                  className="section-label leading-3.5"
-                >
-                  Display units
-                </FieldLabel>
-                <select
-                  id="workout-units"
-                  value={units}
-                  onChange={(event) =>
-                    setUnits(event.target.value === "lbs" ? "lbs" : "kg")
-                  }
-                  className="generator-input rounded-lg border px-3"
-                >
-                  <option value="kg">kg</option>
-                  <option value="lbs">lb</option>
-                </select>
-              </Field>
-              <Field className="gap-2">
-                <FieldLabel
-                  htmlFor="workout-energy"
-                  className="section-label leading-3.5"
-                >
-                  Energy (optional, 1–5)
-                </FieldLabel>
-                <Input
-                  id="workout-energy"
-                  type="number"
-                  min={1}
-                  max={5}
-                  className="generator-input"
-                  value={energy}
-                  onChange={(event) => setEnergy(event.target.value)}
-                />
-              </Field>
-            </div>
             <Field className="gap-2">
               <FieldLabel
-                htmlFor="workout-soreness"
+                htmlFor="workout-units"
                 className="section-label leading-3.5"
               >
-                Soreness / movements to avoid
+                Display units
               </FieldLabel>
-              <Textarea
-                id="workout-soreness"
-                maxLength={500}
-                className="generator-input"
-                value={soreness}
-                onChange={(event) => setSoreness(event.target.value)}
-              />
+              <select
+                id="workout-units"
+                value={units}
+                onChange={(event) =>
+                  setUnits(event.target.value === "lbs" ? "lbs" : "kg")
+                }
+                className="generator-input rounded-lg border px-3"
+              >
+                <option value="kg">kg</option>
+                <option value="lbs">lb</option>
+              </select>
             </Field>
+            <details className="generator-readiness">
+              <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 text-sm font-bold">
+                <span className="flex items-center gap-2">
+                  <Bolt className="generator-mint size-4" aria-hidden="true" />
+                  Readiness assessment
+                </span>
+                <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+              </summary>
+              <FieldGroup className="gap-3 pb-2">
+                <Field className="gap-2">
+                  <FieldLabel
+                    htmlFor="workout-energy"
+                    className="section-label leading-3.5"
+                  >
+                    Energy (optional, 1–5)
+                  </FieldLabel>
+                  <Input
+                    id="workout-energy"
+                    type="number"
+                    min={1}
+                    max={5}
+                    className="generator-input"
+                    value={energy}
+                    onChange={(event) => setEnergy(event.target.value)}
+                    onInvalid={(event) => {
+                      const readiness = event.currentTarget.closest("details")
+                      if (readiness) readiness.open = true
+                    }}
+                  />
+                </Field>
+                <Field className="gap-2">
+                  <FieldLabel
+                    htmlFor="workout-soreness"
+                    className="section-label leading-3.5"
+                  >
+                    Soreness / movements to avoid
+                  </FieldLabel>
+                  <Textarea
+                    id="workout-soreness"
+                    maxLength={500}
+                    className="generator-input"
+                    value={soreness}
+                    onChange={(event) => setSoreness(event.target.value)}
+                  />
+                </Field>
+              </FieldGroup>
+            </details>
             {regenerateFromId && (
               <Field className="gap-2">
                 <FieldLabel

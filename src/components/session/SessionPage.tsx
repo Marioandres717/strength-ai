@@ -9,6 +9,7 @@ import {
   saveRestDeadline,
   loadRun,
   getLocalRun,
+  saveHoldTimer,
 } from "../../lib/workoutPersistence"
 import type { SetCommit } from "../../lib/workoutPersistence"
 import type { GetSessionDataResult } from "../../functions/getSessionData"
@@ -18,10 +19,19 @@ import { displayWeight, toKg } from "../../lib/weightUnits"
 import { ExecutionView } from "./ExecutionView"
 import { SessionHeader } from "./SessionHeader"
 import { SetDetailView } from "./SetDetailView"
+import {
+  StructuredRecoveryView,
+  StructuredSetView,
+} from "./StructuredWorkoutView"
+import { TimedHoldView } from "./TimedHoldView"
+import { sessionStepKey } from "../../../lib/workoutSequence"
+import type { HoldTimer, SavedHoldTimer } from "../../lib/holdTimer"
+import type { SessionInitPayload } from "../../stores/sessionStore"
 
 export interface SessionPersistence {
   updateRest?: typeof saveRestDeadline
-  prepare: (run: SessionRun) => Promise<SessionRun>
+  updateHold?: (id: string, holdTimer: SavedHoldTimer) => Promise<void>
+  prepare: (run: SessionRun) => Promise<SessionInitPayload>
   commit: (id: string, entry: SetCommit) => Promise<string>
   complete: (id: string) => Promise<{ workoutLogId: string }>
 }
@@ -33,6 +43,7 @@ const localPersistence: SessionPersistence = {
   commit: commitWorkoutSet,
   complete: completeWorkoutLocally,
   updateRest: saveRestDeadline,
+  updateHold: saveHoldTimer,
 }
 
 interface SessionPageProps {
@@ -55,6 +66,9 @@ export function SessionPage({
     reset,
     phase,
     exercises,
+    sequence,
+    currentStepIndex,
+    initialHoldTimer,
     currentExerciseIndex,
     currentSetNumber,
     inputWeight,
@@ -183,7 +197,8 @@ export function SessionPage({
   ])
 
   const totalVolumeKg = loggedSets.reduce(
-    (sum: number, set) => sum + set.weightKg * set.reps,
+    (sum: number, set) =>
+      sum + (set.durationSeconds == null ? set.weightKg * set.reps : 0),
     0
   )
   const units = loaderData.units
@@ -199,7 +214,43 @@ export function SessionPage({
     })
   }
 
-  if (exercises.length === 0) {
+  const handleCommitHold = (seconds: number) => {
+    setCompletionError(null)
+    void commitSet({
+      weightKg: 0,
+      reps: 0,
+      rirActual: 0,
+      durationSeconds: seconds,
+      onPersist: persistSet,
+    })
+  }
+
+  const handleBack = () => {
+    void navigate({
+      to:
+        "source" in loaderData && loaderData.source.kind === "on_demand_workout"
+          ? "/on-demand-workouts"
+          : "/",
+    })
+  }
+
+  const handleAdjustRest = (delta: number) => {
+    adjustTimer(delta)
+    const state = useSessionStore.getState()
+    void persistence
+      .updateRest?.(workoutLogId, state.restDeadline, state.restSecondsTotal)
+      .catch(() => setTimerError("Could not save the timer adjustment."))
+  }
+
+  const handleSkipRest = () => {
+    skipRest()
+    void persistence
+      .updateRest?.(workoutLogId, null, 0)
+      .catch(() => setTimerError("Could not save the timer adjustment."))
+  }
+
+  const step = sequence[currentStepIndex]
+  if (exercises.length === 0 || !step) {
     return (
       <main className="workout-execution workout-shell grid place-items-center px-4 text-center">
         <p
@@ -213,6 +264,33 @@ export function SessionPage({
   }
 
   const currentExercise = exercises[currentExerciseIndex]
+  const activeKey = sessionStepKey(exercises, step)
+  const next = sequence[currentStepIndex + 1]
+  const timedTarget =
+    currentExercise.prescription.target?.kind === "duration"
+      ? currentExercise.prescription.target
+      : undefined
+  const setControls = {
+    inputWeight: displayWeight(inputWeight, units),
+    inputReps,
+    inputRir,
+    isSubmitting,
+    errorMessage: setSyncError ?? timerError,
+    onBack: handleBack,
+    onWeightChange: (weight: number) => setInputWeight(toKg(weight, units)),
+    onRepsChange: setInputReps,
+    onRirChange: setInputRir,
+    onComplete: handleCommitSet,
+  }
+
+  function handleHoldUpdate(timer: HoldTimer) {
+    void persistence
+      .updateHold?.(workoutLogId, { setKey: activeKey, timer })
+      .then(() => setTimerError(null))
+      .catch(() =>
+        setTimerError("Could not save the hold timer on this device.")
+      )
+  }
 
   if (phase === "session_complete") {
     return (
@@ -277,34 +355,66 @@ export function SessionPage({
           elapsedSeconds={elapsedSeconds}
           totalVolumeKg={Math.round(displayWeight(totalVolumeKg, units))}
           units={units}
+          step={step.block ? step : undefined}
+          timed={timedTarget !== undefined}
         />
 
         {phase === "active_set" ? (
-          <SetDetailView
-            exercise={currentExercise}
-            setNumber={currentSetNumber}
-            totalSets={currentExercise.prescription.sets}
-            exerciseIndex={currentExerciseIndex}
-            totalExercises={exercises.length}
-            inputWeight={displayWeight(inputWeight, units)}
+          timedTarget ? (
+            <TimedHoldView
+              key={activeKey}
+              step={step}
+              next={next}
+              exercises={exercises}
+              exercise={currentExercise}
+              units={units}
+              target={timedTarget}
+              initialTimer={
+                initialHoldTimer?.setKey === activeKey
+                  ? initialHoldTimer.timer
+                  : undefined
+              }
+              isSubmitting={isSubmitting}
+              errorMessage={setSyncError ?? timerError}
+              onBack={handleBack}
+              onUpdate={handleHoldUpdate}
+              onCommit={handleCommitHold}
+            />
+          ) : step.block ? (
+            <StructuredSetView
+              key={activeKey}
+              step={step}
+              next={next}
+              exercises={exercises}
+              loggedSets={loggedSets}
+              units={units}
+              {...setControls}
+            />
+          ) : (
+            <SetDetailView
+              key={activeKey}
+              exercise={currentExercise}
+              setNumber={currentSetNumber}
+              totalSets={currentExercise.prescription.sets}
+              exerciseIndex={currentExerciseIndex}
+              totalExercises={exercises.length}
+              units={units}
+              {...setControls}
+            />
+          )
+        ) : step.block || timedTarget ? (
+          <StructuredRecoveryView
+            step={step}
+            next={next}
+            following={sequence[currentStepIndex + 2]}
+            exercises={exercises}
             units={units}
-            inputReps={inputReps}
-            inputRir={inputRir}
-            isSubmitting={isSubmitting}
-            errorMessage={setSyncError ?? timerError}
-            onBack={() => {
-              void navigate({
-                to:
-                  "source" in loaderData &&
-                  loaderData.source.kind === "on_demand_workout"
-                    ? "/on-demand-workouts"
-                    : "/",
-              })
-            }}
-            onWeightChange={(weight) => setInputWeight(toKg(weight, units))}
-            onRepsChange={setInputReps}
-            onRirChange={setInputRir}
-            onComplete={handleCommitSet}
+            loggedSets={loggedSets}
+            secondsRemaining={restSecondsRemaining}
+            secondsTotal={restSecondsTotal}
+            errorMessage={timerError}
+            onAdjust={handleAdjustRest}
+            onSkip={handleSkipRest}
           />
         ) : (
           <ExecutionView
@@ -316,33 +426,9 @@ export function SessionPage({
             restSecondsTotal={restSecondsTotal}
             loggedSets={loggedSets}
             errorMessage={timerError}
-            onLogSet={() => {
-              skipRest()
-              void persistence
-                .updateRest?.(workoutLogId, null, 0)
-                .catch(() => undefined)
-            }}
-            onAdjustTimer={(delta) => {
-              adjustTimer(delta)
-              const state = useSessionStore.getState()
-              void persistence
-                .updateRest?.(
-                  workoutLogId,
-                  state.restDeadline,
-                  state.restSecondsTotal
-                )
-                .catch(() =>
-                  setTimerError("Could not save the timer adjustment.")
-                )
-            }}
-            onSkipRest={() => {
-              skipRest()
-              void persistence
-                .updateRest?.(workoutLogId, null, 0)
-                .catch(() =>
-                  setTimerError("Could not save the timer adjustment.")
-                )
-            }}
+            onLogSet={handleSkipRest}
+            onAdjustTimer={handleAdjustRest}
+            onSkipRest={handleSkipRest}
           />
         )}
       </div>

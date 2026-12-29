@@ -7,5 +7,6 @@ export const Route = createFileRoute("/workout/$id")({
   component: Component,
 })
 function Component() {
-  return <SessionPage loaderData={Route.useLoaderData()} />
+  const run = Route.useLoaderData()
+  return <SessionPage key={run.workoutLogId} loaderData={run} />
 }

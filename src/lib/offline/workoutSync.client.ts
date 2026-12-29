@@ -54,6 +54,7 @@ async function flushOutbox(useLease: boolean) {
     (a, b) =>
       group(a).localeCompare(group(b)) ||
       priority[a.command.kind] - priority[b.command.kind] ||
+      (a.sequenceIndex ?? -1) - (b.sequenceIndex ?? -1) ||
       a.createdAt - b.createdAt ||
       a.key.localeCompare(b.key)
   )

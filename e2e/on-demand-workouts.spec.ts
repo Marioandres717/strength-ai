@@ -33,13 +33,16 @@ test.beforeEach(() => {
 test.afterEach(() => database.sqlite.close())
 
 function saveWorkout(title: string, movements: string[]) {
+  const timed = movements.includes("Plank")
   const input = {
     requestId: crypto.randomUUID(),
-    prompt: "Short independent upper workout",
+    prompt: timed ? "Two sets of plank" : "Short independent upper workout",
     timeMinutes: 30,
     equipment: ["barbell", "bench", "rack"],
   }
   const context = buildGenerationContext(database.db, input)
+  // Replay historical receipts for the legacy workout flows.
+  if (!timed) delete context.constraints.effort
   database.db
     .insert(onDemandWorkoutGenerationRequest)
     .values({
@@ -67,6 +70,23 @@ function saveWorkout(title: string, movements: string[]) {
       reasoning: "A short independent workout.",
       resolvedConstraints: context.constraints,
       estimatedDurationSeconds: 1,
+      ...(timed && {
+        blocks: [
+          {
+            id: "core",
+            title: "Core control",
+            orderIndex: 0,
+            purpose: "accessory" as const,
+            format: "straight" as const,
+            rounds: 1,
+            transitionSeconds: 0,
+            recoverySeconds: 0,
+            exerciseIds: context.library
+              .filter((entry) => movements.includes(entry.name))
+              .map((entry) => entry.id),
+          },
+        ],
+      }),
       exercises: movements.map((name) => {
         const entry = database.db
           .select()
@@ -77,19 +97,60 @@ function saveWorkout(title: string, movements: string[]) {
         return {
           exerciseId: entry.id,
           sets: 2,
-          repRange: "8-10",
-          loadKg: 20,
-          rirTarget: 2,
+          repRange: timed ? "1-1" : "8-10",
+          ...(timed && {
+            target: {
+              kind: "duration" as const,
+              minSeconds: 30,
+              maxSeconds: 60,
+            },
+          }),
+          loadKg: timed ? 0 : 20,
+          rirTarget: timed ? 0 : 2,
           restSeconds: 60,
-          coachNote: "Controlled repetitions.",
+          coachNote: timed
+            ? "Brace and breathe steadily."
+            : "Controlled repetitions.",
         }
       }),
     },
   })
   if (result.status !== "saved" || !result.preview)
-    throw new Error("Fixture generation failed.")
+    throw new Error(`Fixture generation failed. ${JSON.stringify(result)}`)
   return result.preview
 }
+
+test("manual effort persists across edits and timed sets require confirmation", async ({
+  page,
+  context,
+}) => {
+  const workout = saveWorkout("Core stability", ["Plank"])
+  await page.goto("/on-demand-workouts/new")
+  const prompt = page.getByLabel("What do you want to train?")
+  await prompt.fill("Hardcore legs")
+  await expect(page.getByRole("radio", { name: "Intense" })).toBeChecked()
+  await page.getByRole("radio", { name: "Easy" }).check()
+  await prompt.fill("Hard back")
+  await expect(page.getByRole("radio", { name: "Easy" })).toBeChecked()
+  await page.goto(`/on-demand-workouts/${workout.id}`)
+  await page.getByRole("button", { name: "Start workout", exact: true }).click()
+  await expect(page).toHaveURL(/\/workout\//)
+  await page.getByRole("button", { name: /manually/i }).click()
+  await context.setOffline(true)
+  await page.getByLabel("Hold duration in seconds").fill("47")
+  const holds = () =>
+    database.db
+      .select()
+      .from(setLog)
+      .all()
+      .flatMap((row) => row.durationSeconds ?? [])
+  expect(holds()).toEqual([])
+  await page.getByRole("button", { name: "Log hold" }).click()
+  await expect(page.getByText(/47s logged/)).toBeVisible()
+  expect(holds()).toEqual([])
+  await context.setOffline(false)
+  await expect.poll(holds).toEqual([47])
+})
 
 test("preview preserves editing, conflicts and regeneration through the library", async ({
   page,

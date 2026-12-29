@@ -11,6 +11,7 @@ describe("exercise seeding", () => {
     try {
       const existing = test.insertExercise({ name: "Back Squat" })
       const custom = test.insertExercise({ name: "Custom movement" })
+      const row = test.insertExercise({ name: "One-Arm Dumbbell Row" })
       seedExercises(test.db)
       seedExercises(test.db)
       const rows = test.db.select().from(exercise).all()
@@ -19,6 +20,15 @@ describe("exercise seeding", () => {
         existing.id
       )
       expect(rows.find((row) => row.name === custom.name)?.id).toBe(custom.id)
+      expect(rows.find(({ id }) => id === row.id)).toMatchObject({
+        unilateral: true,
+        onDemandOnly: false,
+        measurement: "reps",
+      })
+      expect(rows.find(({ name }) => name === "Wall Sit")).toMatchObject({
+        onDemandOnly: true,
+        measurement: "duration",
+      })
       const context = buildGenerationContext(test.db, {
         requestId: crypto.randomUUID(),
         prompt: "workout",
@@ -57,6 +67,7 @@ describe("exercise seeding", () => {
           "Dumbbell Floor Press",
           "One-Arm Dumbbell Row",
           "Dumbbell Romanian Deadlift",
+          "Dumbbell Walking Lunges",
           "Dumbbell Overhead Triceps Extension",
         ])
       )
@@ -64,7 +75,12 @@ describe("exercise seeding", () => {
         dumbbell.library.flatMap((entry) => entry.equipment)
       ).not.toContain("bench")
       expect(bodyweight.library.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(["Reverse Lunge", "Glute Bridge"])
+        expect.arrayContaining([
+          "Reverse Lunge",
+          "Glute Bridge",
+          "Wall Sit",
+          "Plank",
+        ])
       )
       expect(Object.values(bodyweight.baselines)).toEqual(
         Array.from({ length: bodyweight.library.length }, () => ({

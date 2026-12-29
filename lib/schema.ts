@@ -1,4 +1,5 @@
-import type { OnDemandWorkoutRunSnapshotV1 } from "../src/types/session"
+import type { OnDemandWorkoutRunSnapshot } from "../src/types/session"
+import type { ExerciseTarget, WorkoutBlock } from "../src/types/workout-blocks"
 import type {
   ResolvedOnDemandWorkoutConstraints,
   GenerateOnDemandWorkoutInput,
@@ -29,6 +30,15 @@ export const exercise = sqliteTable("exercise", {
     .$type<string[]>()
     .notNull(),
   equipment: text("equipment", { mode: "json" }).$type<string[]>().notNull(),
+  measurement: text("measurement", { enum: ["reps", "duration"] })
+    .notNull()
+    .default("reps"),
+  unilateral: integer("unilateral", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  onDemandOnly: integer("on_demand_only", { mode: "boolean" })
+    .notNull()
+    .default(false),
 })
 
 // ---------------------------------------------------------------------------
@@ -204,6 +214,7 @@ export const onDemandWorkoutRevision = sqliteTable(
     constraints: text("constraints", { mode: "json" })
       .$type<ResolvedOnDemandWorkoutConstraints>()
       .notNull(),
+    blocks: text("blocks", { mode: "json" }).$type<WorkoutBlock[]>(),
     focus: text("focus", {
       enum: ["strength", "hypertrophy", "mixed"],
     }).notNull(),
@@ -249,6 +260,7 @@ export const onDemandWorkoutExercise = sqliteTable(
     orderIndex: integer("order_index").notNull(),
     sets: integer("sets").notNull(),
     repRange: text("rep_range").notNull(),
+    target: text("target", { mode: "json" }).$type<ExerciseTarget>(),
     loadKg: real("load_kg").notNull(),
     loadBasis: text("load_basis", {
       enum: ["history", "conservative_estimate", "bodyweight"],
@@ -294,7 +306,7 @@ export const workoutLog = sqliteTable(
     ),
     runSnapshot: text("run_snapshot", {
       mode: "json",
-    }).$type<OnDemandWorkoutRunSnapshotV1>(),
+    }).$type<OnDemandWorkoutRunSnapshot>(),
     startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
     completedAt: integer("completed_at", { mode: "timestamp" }),
     fatigueRating: integer("fatigue_rating"),
@@ -343,6 +355,7 @@ export const setLog = sqliteTable(
     weightKg: real("weight_kg").notNull(),
     reps: integer("reps").notNull(),
     rirActual: integer("rir_actual"),
+    durationSeconds: integer("duration_seconds"),
     loggedAt: integer("logged_at", { mode: "timestamp" }).notNull(),
     userId: text("user_id"),
     createdAt: integer("created_at", { mode: "timestamp" })

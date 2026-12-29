@@ -69,11 +69,20 @@ export function OnDemandWorkoutPreviewPage({
         },
       })
       setEditedPreview({ source: data, result: result.preview })
-      await cacheDefinition(result.preview)
       if (result.status === "conflict")
         setError(
           "This workout changed on another device. The latest version is now shown."
         )
+      await cacheDefinition(result.preview).catch(() =>
+        setError((message) =>
+          [
+            message,
+            "Device storage could not cache this revision for offline use.",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        )
+      )
     } catch {
       setError("Could not save the edit. Connect to the server and try again.")
     } finally {
