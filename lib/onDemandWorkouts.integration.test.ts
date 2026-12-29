@@ -403,6 +403,35 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
     expect(context.db.select().from(onDemandWorkout).all()).toEqual([])
     expect(parse).toHaveBeenCalledTimes(3)
   })
+  it("honors explicit Bodyweight controls when the prompt says dumbbells only", async () => {
+    const pushUps = context.insertExercise({
+      name: "Push-Ups",
+      movement: "push",
+      equipment: ["bodyweight"],
+    })
+    const request = {
+      ...input(),
+      prompt: "Dumbbells only.",
+      equipment: ["bodyweight"],
+    }
+    const generationContext = buildGenerationContext(context.db, request)
+    expect(generationContext.constraints.equipment).toEqual(["bodyweight"])
+    expect(generationContext.requiredEquipment).toBeUndefined()
+    expect(generationContext.library.map((entry) => entry.id)).toEqual([
+      pushUps.id,
+    ])
+    const draft = output(pushUps.id)
+    draft.resolvedConstraints.equipment = ["bodyweight"]
+    draft.exercises[0].loadKg = 0
+    parse.mockResolvedValue({ parsed_output: { result: draft } })
+    expect(
+      await generateOnDemandWorkoutOperation(context.db, request, directory)
+    ).toMatchObject({
+      status: "saved",
+      preview: { exercises: [{ exercise: { id: pushUps.id } }] },
+    })
+    expect(parse).toHaveBeenCalledTimes(1)
+  })
   it("recovers a database save failure from the durable receipt without another provider call", async () => {
     const ex = context.insertExercise()
     parse.mockResolvedValue({ parsed_output: { result: output(ex.id) } })
@@ -461,6 +490,54 @@ describe("generation with real SQLite and the Anthropic boundary", () => {
           directory
         ).status
       ).toBe(versioned ? "failed" : "saved")
+      expect(parse).toHaveBeenCalledTimes(1)
+    }
+  )
+  it.each([1, 2] as const)(
+    "replays a hip thrust receipt using its captured v%s policy",
+    async (version) => {
+      const hipThrust = context.insertExercise({
+        name: "Hip Thrust",
+        movement: "hinge",
+        primaryMuscles: ["glutes"],
+        equipment: ["barbell", "bench"],
+      })
+      const request = { ...input(), equipment: ["barbell", "bench"] }
+      const draft = output(hipThrust.id)
+      draft.resolvedConstraints.equipment = request.equipment
+      parse.mockResolvedValue({ parsed_output: { result: draft } })
+      context.sqlite.exec(
+        "CREATE TRIGGER simulate_disk_failure BEFORE INSERT ON on_demand_workout BEGIN SELECT RAISE(FAIL, 'database locked'); END"
+      )
+      expect(
+        await generateOnDemandWorkoutOperation(context.db, request, directory)
+      ).toMatchObject({ status: "save_pending" })
+      context.sqlite.exec("DROP TRIGGER simulate_disk_failure")
+      const row = context.db
+        .select()
+        .from(onDemandWorkoutGenerationRequest)
+        .get()!
+      expect(row.context.selectionPolicyVersion).toBe(2)
+      context.db
+        .update(onDemandWorkoutGenerationRequest)
+        .set({
+          input: { ...row.input, prompt: "Include a hip hinge" },
+          context: { ...row.context, selectionPolicyVersion: version },
+        })
+        .where(eq(onDemandWorkoutGenerationRequest.id, row.id))
+        .run()
+      const result = retryOnDemandWorkoutSaveOperation(
+        context.db,
+        request.requestId,
+        directory
+      )
+      if (version === 1) expect(result).toMatchObject({ status: "saved" })
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          reason: "Missing requested movement: hip hinge.",
+          attemptConsumed: true,
+        })
       expect(parse).toHaveBeenCalledTimes(1)
     }
   )

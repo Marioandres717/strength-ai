@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 import { exercises } from "../data/exercises"
 import {
   eligibleSelection,
+  resolveRequiredEquipment,
   rotateExerciseLibrary,
   selectionAvailabilityErrors,
   selectionRequirements,
+  usesRequiredEquipment,
   validateSelection,
 } from "./onDemandSelectionPolicy"
 import type { ExerciseInfo } from "../src/types/session"
@@ -133,6 +135,37 @@ describe("exercise selection policy", () => {
     ).toEqual(["squat", "chest", "dead-bug", "heel-tap"])
   })
 
+  it.each(["Don't", "Don’t"])(
+    "does not require an excluded row with %s",
+    (negation) => {
+      const request = input(`Bodyweight only. ${negation} include rows.`)
+      expect(selectionAvailabilityErrors(request, library)).toEqual([])
+      expect(
+        validateSelection(request, library, [{ exerciseId: "chest", sets: 1 }])
+      ).toEqual([])
+    }
+  )
+
+  it.each(["pushups", "push-ups", "push ups", "push‑up"])(
+    "keeps a named Push-Ups exercise during rotation for %s",
+    (name) => {
+      const candidates = [
+        ...library,
+        {
+          ...library[2],
+          id: "floor-press",
+          name: "Dumbbell Floor Press",
+          equipment: ["dumbbell"],
+        },
+      ]
+      expect(
+        rotateExerciseLibrary(input(`One set of ${name}`), candidates, [
+          "chest",
+        ])
+      ).toEqual(candidates)
+    }
+  )
+
   it("rotates dumbbell-only lifts within the requested movement patterns", () => {
     const request = input(
       "Dumbbells-only full body. Include a horizontal press, a row, a squat, and a hip hinge."
@@ -152,7 +185,11 @@ describe("exercise selection policy", () => {
     ]
     const describeSets = (names: string[]) =>
       names.map((exerciseId) => ({ exerciseId, sets: 2 }))
-    const eligible = eligibleSelection(request, candidates)
+    const requiredEquipment = resolveRequiredEquipment(request, ["dumbbell"])
+    const eligible = eligibleSelection(request, candidates).filter((entry) =>
+      usesRequiredEquipment(requiredEquipment, entry)
+    )
+    expect(requiredEquipment).toBe("dumbbell")
     expect(
       eligible.every((entry) => entry.equipment.join() === "dumbbell")
     ).toBe(true)
@@ -177,7 +214,8 @@ describe("exercise selection policy", () => {
           previous[1],
           "Reverse Lunge",
           "Glute Bridge",
-        ])
+        ]),
+        { requiredEquipment }
       )
     ).toEqual([
       "Missing requested movement: horizontal press.",
