@@ -21,6 +21,24 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     equipment: ["dumbbell"],
   },
   {
+    name: "Dumbbell Front Squat",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["dumbbell"],
+  },
+  {
+    name: "Reverse Lunge",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Bodyweight Squat",
+    movement: "squat",
+    primaryMuscles: ["quadriceps", "glutes"],
+    equipment: ["bodyweight"],
+  },
+  {
     name: "Leg Press",
     movement: "squat",
     primaryMuscles: ["quadriceps", "glutes"],
@@ -45,6 +63,30 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     movement: "hinge",
     primaryMuscles: ["hamstrings", "glutes"],
     equipment: ["barbell"],
+  },
+  {
+    name: "Dumbbell Romanian Deadlift",
+    movement: "hinge",
+    primaryMuscles: ["hamstrings", "glutes"],
+    equipment: ["dumbbell"],
+  },
+  {
+    name: "Kickstand Dumbbell Romanian Deadlift",
+    movement: "hinge",
+    primaryMuscles: ["hamstrings", "glutes"],
+    equipment: ["dumbbell"],
+  },
+  {
+    name: "Glute Bridge",
+    movement: "hinge",
+    primaryMuscles: ["glutes"],
+    equipment: ["bodyweight"],
+  },
+  {
+    name: "Single-Leg Glute Bridge",
+    movement: "hinge",
+    primaryMuscles: ["glutes"],
+    equipment: ["bodyweight"],
   },
   {
     name: "Hip Thrust",
@@ -77,6 +119,18 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     movement: "push",
     primaryMuscles: ["upper chest", "triceps", "front delts"],
     equipment: ["dumbbell", "bench"],
+  },
+  {
+    name: "Dumbbell Floor Press",
+    movement: "push",
+    primaryMuscles: ["chest", "triceps", "front delts"],
+    equipment: ["dumbbell"],
+  },
+  {
+    name: "Dumbbell Squeeze Floor Press",
+    movement: "push",
+    primaryMuscles: ["chest", "triceps", "front delts"],
+    equipment: ["dumbbell"],
   },
   {
     name: "Overhead Press (Barbell)",
@@ -121,6 +175,18 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     movement: "pull",
     primaryMuscles: ["lats", "rhomboids", "biceps"],
     equipment: ["barbell"],
+  },
+  {
+    name: "One-Arm Dumbbell Row",
+    movement: "pull",
+    primaryMuscles: ["lats", "rhomboids", "biceps"],
+    equipment: ["dumbbell"],
+  },
+  {
+    name: "Bent-Over Dumbbell Row",
+    movement: "pull",
+    primaryMuscles: ["lats", "rhomboids", "biceps"],
+    equipment: ["dumbbell"],
   },
   {
     name: "Seated Cable Row",
@@ -227,6 +293,12 @@ export const exercises: Omit<InsertExercise, "id" | "createdAt">[] = [
     movement: "isolation",
     primaryMuscles: ["triceps"],
     equipment: ["cable machine"],
+  },
+  {
+    name: "Dumbbell Overhead Triceps Extension",
+    movement: "isolation",
+    primaryMuscles: ["triceps"],
+    equipment: ["dumbbell"],
   },
   {
     name: "Skull Crusher",

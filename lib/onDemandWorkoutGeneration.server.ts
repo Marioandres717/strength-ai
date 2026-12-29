@@ -63,7 +63,10 @@ import {
 import type { GenerationReceipt } from "./onDemandWorkoutRecovery.server"
 import {
   eligibleSelection,
+  resolveRequiredEquipment,
+  rotateExerciseLibrary,
   selectionAvailabilityErrors,
+  usesRequiredEquipment,
   validateSelection,
 } from "./onDemandSelectionPolicy"
 
@@ -191,7 +194,7 @@ export async function generateOnDemandWorkoutWithReconsideration(
   const response = await generateOnDemandWorkout(input, context)
   const selectionErrors =
     response.status === "workout"
-      ? validateSelection(input, context.library, response.exercises)
+      ? validateSelection(input, context.library, response.exercises, context)
       : []
   const overBudget = durationValidationError(response, context)
   if (overBudget)
@@ -214,7 +217,12 @@ export async function generateOnDemandWorkoutWithReconsideration(
   if (!reconsideredOverBudget || reconsidered.status !== "workout")
     return reconsidered
   return reconsiderOnDemandWorkout(input, context, [
-    ...validateSelection(input, context.library, reconsidered.exercises),
+    ...validateSelection(
+      input,
+      context.library,
+      reconsidered.exercises,
+      context
+    ),
     reconsideredOverBudget,
   ])
 }
@@ -273,6 +281,7 @@ export function buildGenerationContext(
   const equipment = [
     ...new Set(input.equipment ?? parsed.equipment ?? profile?.equipment ?? []),
   ].sort()
+  const requiredEquipment = resolveRequiredEquipment(input, equipment)
   if (equipment.some((k) => !vocabulary.has(k)))
     throw new Error(
       "Unknown equipment. Choose from the available equipment list."
@@ -315,17 +324,26 @@ export function buildGenerationContext(
             : ("fallback" as const),
     },
   }
-  const library = catalog
-    .filter((e) => hasExerciseEquipment(e.equipment, equipment))
+  const priorDefinition = input.regenerateFromId
+    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
+    : null
+  const equipmentLibrary = catalog
+    .filter(
+      (e) =>
+        hasExerciseEquipment(e.equipment, equipment) &&
+        usesRequiredEquipment(requiredEquipment, e)
+    )
     .map((e) => ({
       ...e,
       equipment: e.equipment.filter((k) => k !== "bodyweight"),
     }))
-  if (!library.length)
+  if (!equipmentLibrary.length)
     throw new Error("No supported exercises match this equipment.")
-  const priorDefinition = input.regenerateFromId
-    ? getOnDemandWorkoutOperation(database, input.regenerateFromId)
-    : null
+  const library = rotateExerciseLibrary(
+    input,
+    equipmentLibrary,
+    priorDefinition?.exercises.map((entry) => entry.exercise.id) ?? []
+  )
   const history = workoutHistory(database)
   const units = input.units ?? profile?.units ?? "kg"
   const baselines: OnDemandWorkoutGenerationContext["baselines"] =
@@ -399,7 +417,8 @@ export function buildGenerationContext(
       nextPlannedSession = `Next planned: ${next.dayLabel} (${next.focus}), week ${next.weekNumber}`
   }
   const context: OnDemandWorkoutGenerationContext = {
-    selectionPolicyVersion: 1,
+    selectionPolicyVersion: 2,
+    requiredEquipment,
     constraints,
     profile: {
       experience: input.experience ?? profile?.experience ?? "beginner",
@@ -498,16 +517,17 @@ export function finalizeGenerationReceipt(
       result: receipt.response,
     }).result
     if (output.status === "infeasible") {
-      if (request.context.selectionPolicyVersion === 1)
+      if (request.context.selectionPolicyVersion !== undefined)
         errorCode = `POLICY:No suitable workout could be generated. ${output.reasoning}`
       throw new Error("No feasible workout.")
     }
     const context = request.context
-    if (context.selectionPolicyVersion === 1) {
+    if (context.selectionPolicyVersion !== undefined) {
       const errors = validateSelection(
         request.input,
         context.library,
-        output.exercises
+        output.exercises,
+        context
       )
       if (errors.length) {
         errorCode = `POLICY:${errors.join(" ")}`
