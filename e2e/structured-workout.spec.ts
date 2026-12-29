@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import type { Page } from "@playwright/test"
 import { eq } from "drizzle-orm"
 import {
   exercise,
@@ -112,6 +113,62 @@ function seedCircuit(db: E2EDatabase["db"], hold: string) {
   return workoutId
 }
 
+async function deferRunWritesUntilNavigation(page: Page, runId: string) {
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("strength-ai-workouts")
+        open.onerror = () =>
+          reject(
+            new Error("Could not open the workout database", {
+              cause: open.error,
+            })
+          )
+        open.onsuccess = () => {
+          const db = open.result
+          const transaction = db.transaction("runs", "readwrite")
+          const runs = transaction.objectStore("runs")
+          // Keep this transaction ahead of the timer write until the page unloads.
+          function keepTransactionActive() {
+            runs.get(id).onsuccess = keepTransactionActive
+          }
+          const firstRead = runs.get(id)
+          firstRead.onerror = () =>
+            reject(
+              new Error("Could not read the workout run", {
+                cause: firstRead.error,
+              })
+            )
+          firstRead.onsuccess = () => {
+            keepTransactionActive()
+            resolve()
+          }
+        }
+      }),
+    runId
+  )
+}
+
+async function startOfflineCircuit(page: Page, workoutId: string) {
+  await page.goto(`/on-demand-workouts/${workoutId}`)
+  const start = page.getByRole("button", { name: "Start workout", exact: true })
+  await expect(start).toBeVisible()
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    )
+    .toBe(true)
+  await page.context().setOffline(true)
+  await start.click()
+  await expect(page).toHaveURL(/\/workout\//)
+  const runId = page.url().split("/").at(-1)
+  if (!runId) throw new Error("Session route has no run ID.")
+  return runId
+}
+
 for (const [hold, total] of [
   ["Plank", "1m 17s"],
   ["Side Plank", "2m 34s"],
@@ -124,25 +181,7 @@ for (const [hold, total] of [
     try {
       seedScenario(database.db, "active-program")
       const workoutId = seedCircuit(database.db, hold)
-      await page.goto(`/on-demand-workouts/${workoutId}`)
-      await expect(
-        page.getByRole("button", { name: "Start workout", exact: true })
-      ).toBeVisible()
-      await page.evaluate(async () => {
-        await navigator.serviceWorker.ready
-      })
-      await expect
-        .poll(() =>
-          page.evaluate(() => Boolean(navigator.serviceWorker.controller))
-        )
-        .toBe(true)
-      await context.setOffline(true)
-      await page
-        .getByRole("button", { name: "Start workout", exact: true })
-        .click()
-      await expect(page).toHaveURL(/\/workout\//)
-      const runId = page.url().split("/").at(-1)
-      if (!runId) throw new Error("Session route has no run ID.")
+      const runId = await startOfflineCircuit(page, workoutId)
       const loggedSets = () =>
         database.db
           .select()
@@ -165,10 +204,15 @@ for (const [hold, total] of [
       await expect(
         page.getByRole("heading", { name: hold, exact: true })
       ).toBeVisible()
-      await page.getByRole("button", { name: "Start timer" }).click()
+      const startTimer = page.getByRole("button", { name: "Start timer" })
       if (hold === "Side Plank") {
+        await startTimer.click()
         await page.getByRole("button", { name: "Stop timer" }).click()
+        await deferRunWritesUntilNavigation(page, runId)
         await page.getByRole("button", { name: "Restart timer" }).click()
+      } else {
+        await deferRunWritesUntilNavigation(page, runId)
+        await startTimer.click()
       }
       await expect(
         page.getByRole("timer", { name: "Hold time remaining" })
@@ -178,6 +222,7 @@ for (const [hold, total] of [
         page.getByRole("timer", { name: "Hold time remaining" })
       ).toBeVisible()
       await page.getByRole("button", { name: "Stop timer" }).click()
+      await deferRunWritesUntilNavigation(page, runId)
       await page
         .getByRole("spinbutton", { name: "Hold duration in seconds" })
         .fill("47")
@@ -244,3 +289,45 @@ for (const [hold, total] of [
     }
   })
 }
+
+test("an interrupted hold draft cannot overwrite a newer edit from another tab", async ({
+  page,
+  context,
+}) => {
+  const database = openE2EDatabase()
+  try {
+    seedScenario(database.db, "active-program")
+    const workoutId = seedCircuit(database.db, "Plank")
+    const runId = await startOfflineCircuit(page, workoutId)
+    const runUrl = page.url()
+    const holdDuration = { name: "Hold duration in seconds" }
+    const duration = page.getByRole("spinbutton", holdDuration)
+
+    await page.getByRole("button", { name: "Log set" }).click()
+    await page.getByRole("button", { name: "Skip transition" }).click()
+    await page.getByRole("button", { name: "Enter time manually" }).click()
+    await duration.fill("31")
+    await page.reload()
+    await expect(duration).toHaveValue("31")
+
+    await deferRunWritesUntilNavigation(page, runId)
+    await duration.fill("47")
+    await expect(duration).toHaveValue("47")
+    await page.goto("about:blank")
+
+    const otherTab = await context.newPage()
+    await otherTab.goto(runUrl)
+    const otherDuration = otherTab.getByRole("spinbutton", holdDuration)
+    await expect(otherDuration).toHaveValue("31")
+    await otherDuration.fill("59")
+    await otherTab.reload()
+    await expect(otherDuration).toHaveValue("59")
+
+    await page.goto(runUrl)
+    await expect(duration).toHaveValue("59")
+    await otherTab.reload()
+    await expect(otherDuration).toHaveValue("59")
+  } finally {
+    database.sqlite.close()
+  }
+})

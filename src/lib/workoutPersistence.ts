@@ -36,6 +36,8 @@ export interface SetCommit {
   durationSeconds?: number | null
   loggedAt: Date
 }
+type LocalHoldTimer = SavedHoldTimer & { editVersion?: number }
+
 export interface LocalRun {
   run: Omit<SessionRun, "startedAt" | "persistedSets"> & { startedAt: string }
   completedAt: string | null
@@ -43,7 +45,7 @@ export interface LocalRun {
   completionAcknowledged: boolean
   restDeadline: number | null
   restSeconds: number
-  holdTimer?: SavedHoldTimer | null
+  holdTimer?: LocalHoldTimer | null
   returnTo: "/" | "/on-demand-workouts"
 }
 export interface LocalSet extends Omit<SetCommit, "loggedAt"> {
@@ -435,6 +437,48 @@ export async function unfinishedRun(definitionId: string) {
       (a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt)
     )[0]?.run.workoutLogId
 }
+function holdDraftKey(id: string) {
+  return `strength-ai-hold-draft:${id}`
+}
+
+function readHoldDraft(id: string) {
+  try {
+    const serialized = sessionStorage.getItem(holdDraftKey(id))
+    if (!serialized) return null
+    const { holdTimer } = JSON.parse(serialized) as {
+      holdTimer: LocalHoldTimer
+    }
+    return holdTimer?.setKey && holdTimer.timer
+      ? { serialized, holdTimer }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function clearHoldDraft(id: string, serialized: string) {
+  try {
+    const key = holdDraftKey(id)
+    if (sessionStorage.getItem(key) === serialized)
+      sessionStorage.removeItem(key)
+  } catch {
+    // IndexedDB still holds the durable timer when session storage is unavailable.
+  }
+}
+
+async function recoverHoldDraft(id: string, run: LocalRun) {
+  const draft = readHoldDraft(id)
+  if (!draft) return run.holdTimer
+  try {
+    const current = await persistHoldTimer(id, draft.holdTimer)
+    clearHoldDraft(id, draft.serialized)
+    return current
+  } catch {
+    // Keep the draft available for recovery on the next reload.
+    return run.holdTimer
+  }
+}
+
 export async function loadRun(
   id: string,
   refresh = true
@@ -459,7 +503,7 @@ export async function loadRun(
     ...local.run,
     restDeadline: local.restDeadline,
     restSeconds: local.restSeconds,
-    holdTimer: local.holdTimer,
+    holdTimer: await recoverHoldDraft(id, local),
     startedAt: new Date(local.run.startedAt),
     completedAt: local.completedAt ? new Date(local.completedAt) : null,
     persistedSets: sets.map((s) => ({ ...s, loggedAt: new Date(s.loggedAt) })),
@@ -541,15 +585,41 @@ export async function commitWorkoutSet(
   notifySync()
   return key
 }
+let lastHoldEditVersion = 0
+
 export async function saveHoldTimer(id: string, holdTimer: SavedHoldTimer) {
-  await repositoryTransaction(["runs", "sets"], async (tx) => {
+  // Compare timestamps across documents and keep edits ordered within a clock tick.
+  const editMicros = Math.floor(
+    (performance.timeOrigin + performance.now()) * 1000
+  )
+  lastHoldEditVersion = Math.max(editMicros, lastHoldEditVersion + 1)
+  const edit = { ...holdTimer, editVersion: lastHoldEditVersion }
+  // A reload can interrupt IndexedDB before it commits. Keep the latest edit in this tab.
+  const serialized = JSON.stringify({ holdTimer: edit })
+  try {
+    sessionStorage.setItem(holdDraftKey(id), serialized)
+  } catch {
+    // Use IndexedDB alone when session storage is unavailable.
+  }
+  await persistHoldTimer(id, edit)
+  clearHoldDraft(id, serialized)
+}
+
+async function persistHoldTimer(id: string, holdTimer: LocalHoldTimer) {
+  return repositoryTransaction(["runs", "sets"], async (tx) => {
     const runs = tx.objectStore("runs")
     const run = (await idbRequest(runs.get(id))) as LocalRun | undefined
-    if (!run || run.completedAt) return
+    if (!run || run.completedAt) return null
     const alreadyCommitted = await idbRequest(
       tx.objectStore("sets").getKey(`${id}:${holdTimer.setKey}`)
     )
-    if (alreadyCommitted === undefined) runs.put({ ...run, holdTimer }, id)
+    if (alreadyCommitted !== undefined) return run.holdTimer
+    const stored = run.holdTimer
+    // Older records have no version. On a tie, keep the durable edit.
+    if (stored && (stored.editVersion ?? 0) >= (holdTimer.editVersion ?? 0))
+      return stored
+    runs.put({ ...run, holdTimer }, id)
+    return holdTimer
   })
 }
 
