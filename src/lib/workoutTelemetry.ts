@@ -89,7 +89,8 @@ export function summarizeOnDemandWorkout(
     completedBlocks.set(id, block)
     if (set) {
       exerciseIds.add(exercise.exerciseId)
-      totalHoldSeconds += set.durationSeconds ?? 0
+      totalHoldSeconds +=
+        (set.durationSeconds ?? 0) * (exercise.unilateral ? 2 : 1)
     }
   }
   return {

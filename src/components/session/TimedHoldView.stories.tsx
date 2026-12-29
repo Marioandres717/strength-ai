@@ -69,3 +69,6 @@ export const Running: Story = {
 export const Completed: Story = {
   args: { initialTimer: { phase: "completed", seconds: 47 } },
 }
+export const StoppedImmediately: Story = {
+  args: { initialTimer: { phase: "completed", seconds: 0 } },
+}

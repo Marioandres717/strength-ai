@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   Pencil,
   Play,
+  RotateCcw,
   Plus,
   Minus,
   Timer,
@@ -86,12 +87,14 @@ export function TimedHoldView({
   }
 
   function start() {
-    if (current.phase !== "ready") return
+    if (current.phase === "running") return
+    const seconds =
+      current.phase === "ready" ? current.seconds : target.minSeconds
     const startedAt = readHoldClock()
     update({
       phase: "running",
       startedAt,
-      deadline: startedAt + current.seconds * 1000,
+      deadline: startedAt + seconds * 1000,
     })
   }
 
@@ -190,7 +193,16 @@ export function TimedHoldView({
             {completed ? (
               <div className="workout-tile workout-stepper grid justify-items-center gap-3 p-3">
                 <p className="workout-label text-mint flex items-center gap-1.5">
-                  <Check className="size-4" aria-hidden="true" /> Hold complete
+                  {holdSeconds ? (
+                    <>
+                      <Check className="size-4" aria-hidden="true" /> Hold
+                      complete
+                    </>
+                  ) : holdSeconds === 0 ? (
+                    "Timer stopped"
+                  ) : (
+                    "Enter hold time"
+                  )}
                 </p>
                 <div className="flex max-w-full items-center gap-2">
                   <button
@@ -323,14 +335,29 @@ export function TimedHoldView({
         </div>
         <footer className="workout-footer grid gap-2">
           {completed ? (
-            <button
-              type="submit"
-              className="workout-primary"
-              disabled={isSubmitting || !holdSeconds}
-            >
-              <Check className="size-5" aria-hidden="true" />
-              {isSubmitting ? "Saving hold…" : "Log hold"}
-            </button>
+            <>
+              <button
+                type="submit"
+                className="workout-primary"
+                disabled={isSubmitting || !holdSeconds}
+              >
+                <Check className="size-5" aria-hidden="true" />
+                {isSubmitting ? "Saving hold…" : "Log hold"}
+              </button>
+              <button
+                type="button"
+                className={
+                  holdSeconds === 0
+                    ? "workout-primary"
+                    : "workout-control min-h-12 w-full gap-2 text-sm font-bold"
+                }
+                disabled={isSubmitting}
+                onClick={start}
+              >
+                <RotateCcw className="size-5" aria-hidden="true" /> Restart
+                timer
+              </button>
+            </>
           ) : running ? (
             <button type="button" className="workout-primary" onClick={stop}>
               Stop timer

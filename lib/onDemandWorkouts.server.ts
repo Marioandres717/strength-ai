@@ -27,7 +27,10 @@ import {
   snapshotSchema,
   startWorkoutInputSchema,
 } from "../src/types/on-demand-workout"
-import type { SessionRun } from "../src/types/session"
+import type {
+  OnDemandWorkoutRunSnapshot,
+  SessionRun,
+} from "../src/types/session"
 import {
   workoutBlockSchema,
   type WorkoutBlock,
@@ -215,6 +218,7 @@ export function getOnDemandWorkoutOperation(
       sets: p.sets,
       repRange: p.repRange,
       ...(p.target && { target: p.target }),
+      ...(revision.blocks && { unilateral: ex.unilateral }),
       loadKg: p.loadKg,
       loadBasis: p.loadBasis,
       loadHistoryAt: p.loadHistoryAt,
@@ -514,7 +518,9 @@ export function editOnDemandWorkoutOperation(
     const duration = estimateOnDemandWorkoutDuration(
       next.map((row) => ({
         ...row,
-        unilateral: catalog.get(row.exerciseId)?.unilateral,
+        unilateral: blocks
+          ? catalog.get(row.exerciseId)?.unilateral
+          : undefined,
       })),
       blocks
     )
@@ -600,7 +606,9 @@ export function getWorkoutRunOperation(
       .from(onDemandWorkoutRevision)
       .where(eq(onDemandWorkoutRevision.id, log.onDemandWorkoutRevisionId))
       .get()!
-    const snapshot = snapshotSchema.parse(log.runSnapshot)
+    const snapshot: OnDemandWorkoutRunSnapshot = snapshotSchema.parse(
+      log.runSnapshot
+    )
     const rows = database
       .select({ p: onDemandWorkoutExercise, exercise })
       .from(onDemandWorkoutExercise)
@@ -629,23 +637,19 @@ export function getWorkoutRunOperation(
       exercises: rows.map(({ p, exercise: ex }) => {
         const target = snapshot.exercises.find(
           (e) => e.onDemandWorkoutExerciseId === p.id
-        )!
-        const prescriptionTarget =
-          snapshot.version === 2
-            ? snapshot.exercises.find(
-                (entry) => entry.onDemandWorkoutExerciseId === p.id
-              )?.target
-            : undefined
+        )
+        if (!target) throw new Error("Missing run snapshot prescription.")
         const prior =
-          prescriptionTarget?.kind === "duration"
-            ? null
-            : history.latest.get(ex.id)
+          target.target?.kind === "duration" ? null : history.latest.get(ex.id)
         return {
-          exercise: ex,
+          exercise: {
+            ...ex,
+            unilateral: target.unilateral ?? ex.unilateral,
+          },
           prescription: {
             ...p,
             ...target,
-            target: prescriptionTarget,
+            target: target.target,
             ref: { kind: "on_demand_workout", onDemandWorkoutExerciseId: p.id },
           },
           priorPerformance: prior
@@ -789,8 +793,12 @@ export function startWorkoutOperation(
       throw new Error("Workout definition is unavailable.")
     const snapshot = snapshotSchema.parse(input.onDemandWorkoutRunSnapshot)
     const rows = tx
-      .select()
+      .select({
+        prescription: onDemandWorkoutExercise,
+        unilateral: exercise.unilateral,
+      })
       .from(onDemandWorkoutExercise)
+      .innerJoin(exercise, eq(exercise.id, onDemandWorkoutExercise.exerciseId))
       .where(eq(onDemandWorkoutExercise.onDemandWorkoutRevisionId, revision.id))
       .orderBy(onDemandWorkoutExercise.orderIndex)
       .all()
@@ -804,14 +812,17 @@ export function startWorkoutOperation(
         : revision.blocks !== null)
     )
       throw new Error("Run snapshot conflicts with the saved revision.")
-    rows.forEach((r, i) => {
+    rows.forEach(({ prescription: r, unilateral }, i) => {
       const e = snapshot.exercises[i]
-      const target =
-        snapshot.version === 2 ? snapshot.exercises[i].target : undefined
+      const structured =
+        snapshot.version === 2 ? snapshot.exercises[i] : undefined
+      const target = structured?.target
       if (
         r.userId !== null ||
         e.onDemandWorkoutExerciseId !== r.id ||
         e.exerciseId !== r.exerciseId ||
+        (structured?.unilateral !== undefined &&
+          structured.unilateral !== unilateral) ||
         e.sets !== r.sets ||
         e.repRange !== r.repRange ||
         !isDeepStrictEqual(target ?? null, r.target) ||

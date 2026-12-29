@@ -10,6 +10,7 @@ import {
 import { generationWorkoutDuration } from "./onDemandWorkoutProgramming"
 import { onDemandWorkoutGenerationRequest } from "./schema"
 import { seedExercises } from "./seed"
+import { editOnDemandWorkoutOperation } from "./onDemandWorkouts.server"
 
 interface Lift {
   name: string
@@ -484,6 +485,41 @@ describe("effort-driven generation receipts", () => {
     expect(result.reason).toMatch(
       /exactly once.*duration target for Wall Sit.*rounds/
     )
+  })
+
+  it("preserves legacy timing when removing a movement from a flat workout", () => {
+    const fixture = workoutFixture(
+      "Mixed workout",
+      [
+        main(
+          reps("One-Arm Dumbbell Row", 4, 2, 18, 30),
+          reps("Push-Ups", 1, 2, 10, 30)
+        ),
+      ],
+      { timeMinutes: 15 }
+    )
+    delete fixture.context.constraints.effort
+    Reflect.deleteProperty(fixture.response, "blocks")
+    for (const entry of fixture.response.exercises)
+      Reflect.deleteProperty(entry, "target")
+    const result = fixture.save()
+    if (result.status !== "saved" || !result.preview)
+      throw new Error(JSON.stringify(result))
+    const { preview } = result
+    expect(preview.estimatedDurationSeconds).toBe(808)
+    const edited = editOnDemandWorkoutOperation(database.db, {
+      onDemandWorkoutId: preview.id,
+      expectedRevisionId: preview.revisionId,
+      action: {
+        kind: "remove",
+        onDemandWorkoutExerciseId:
+          preview.snapshot.exercises[1].onDemandWorkoutExerciseId,
+      },
+    })
+    expect(edited.preview).toMatchObject({
+      estimatedDurationSeconds: 678,
+      snapshot: { version: 1 },
+    })
   })
 
   it("replays a flat receipt captured before effort and blocks were introduced", () => {

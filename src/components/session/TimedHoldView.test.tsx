@@ -11,6 +11,42 @@ import {
 
 afterEach(() => vi.useRealTimers())
 
+it("restarts a subsecond stop at the target and restores its new deadline", () => {
+  vi.useFakeTimers()
+  const step = structuredSteps[fixtureStepIndex("plank", 2)]
+  const onUpdate = vi.fn<(timer: HoldTimer) => void>()
+  const onCommit = vi.fn()
+  const props = {
+    exercise: structuredRun.exercises[step.exerciseIndex],
+    exercises: structuredRun.exercises,
+    step,
+    target: holdTarget,
+    isSubmitting: false,
+    units: "kg" as const,
+    onBack: () => undefined,
+    onUpdate,
+    onCommit,
+  }
+  const view = render(<TimedHoldView {...props} />)
+  fireEvent.click(screen.getByRole("button", { name: "Start timer" }))
+  vi.setSystemTime(Date.now() + 500)
+  fireEvent.click(screen.getByRole("button", { name: "Stop timer" }))
+  expect(screen.getByRole("button", { name: "Log hold" })).toBeDisabled()
+  expect(screen.getByText("Timer stopped")).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Restart timer" }))
+  const saved = onUpdate.mock.lastCall?.[0]
+  expect(saved).toEqual({
+    phase: "running",
+    startedAt: Date.now(),
+    deadline: Date.now() + 45000,
+  })
+  view.unmount()
+  vi.setSystemTime(Date.now() + 2000)
+  render(<TimedHoldView {...props} initialTimer={saved} />)
+  expect(screen.getByRole("timer")).toHaveTextContent("00:43")
+  expect(onCommit).not.toHaveBeenCalled()
+})
+
 it("starts at the lower target, extends, and confirms an exact editable 47-second hold", () => {
   vi.useFakeTimers()
   const onCommit = vi.fn()

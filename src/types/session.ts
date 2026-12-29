@@ -101,6 +101,7 @@ interface OnDemandWorkoutRunSnapshotBase {
   exercises: {
     onDemandWorkoutExerciseId: string
     exerciseId: string
+    unilateral?: boolean
     sets: number
     repRange: string
     target?: ExerciseTarget

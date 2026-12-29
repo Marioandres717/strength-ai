@@ -201,6 +201,37 @@ function startInput(
 }
 
 describe("structured on-demand persistence", () => {
+  it("accepts cached v2 snapshots without sidedness and rejects conflicting flags", () => {
+    const { preview } = structuredWorkout()
+    const { snapshot } = preview
+    if (snapshot.version !== 2) throw new Error("Expected a v2 fixture.")
+    const start = startInput(preview)
+    const legacy = {
+      ...snapshot,
+      exercises: snapshot.exercises.map(
+        ({ unilateral: _unilateral, ...entry }) => entry
+      ),
+    }
+    expect(() =>
+      startWorkoutOperation(context.db, {
+        ...start,
+        onDemandWorkoutRunSnapshot: {
+          ...snapshot,
+          exercises: snapshot.exercises.map((entry) => ({
+            ...entry,
+            unilateral: true,
+          })),
+        },
+      })
+    ).toThrow(/prescription conflict/)
+    expect(
+      startWorkoutOperation(context.db, {
+        ...start,
+        onDemandWorkoutRunSnapshot: legacy,
+      }).snapshot
+    ).toEqual(legacy)
+  })
+
   it("replays a cached start, rep sets, 47-second holds and completion exactly once", async () => {
     const { preview, blocks, plank, squat } = structuredWorkout()
     const { db } = context
@@ -357,6 +388,10 @@ describe("structured on-demand persistence", () => {
       })
     ).toThrow(/constraints/)
     const swapped = editOnDemandWorkoutOperation(db, request).preview
+    expect(
+      swapped.snapshot.exercises.find((e) => e.exerciseId === sidePlank.id)
+        ?.unilateral
+    ).toBe(true)
     expect(swapped.blocks?.[1]).toEqual({
       ...blocks[1],
       exerciseIds: [...blocks[1].exerciseIds.slice(0, 2), sidePlank.id],

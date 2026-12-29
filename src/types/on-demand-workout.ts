@@ -184,6 +184,7 @@ export const snapshotSchema = z.discriminatedUnion("version", [
             repRange: z.string().max(30),
             restSeconds: z.number().int().min(0).max(600),
             target: exerciseTargetSchema.optional(),
+            unilateral: z.boolean().optional(),
           })
           .refine(
             (exercise) =>
