@@ -1,6 +1,14 @@
 import { and, eq } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
-import { plannedExercise, setLog, workoutLog } from "../../lib/schema"
+import {
+  plannedExercise,
+  setLog,
+  userProfile,
+  workoutLog,
+} from "../../lib/schema"
+import { getWorkoutRunOperation } from "../../lib/onDemandWorkouts.server"
+import { workoutHistory } from "../../lib/workoutHistory.server"
+import { swapWorkoutExerciseOperation } from "./swapWorkoutExercise.server"
 import { completeSessionOperation } from "./completeSession.server"
 import { logSetOperation, type LogSetInput } from "./logSet.server"
 import { createWorkoutTestDb } from "../test/workoutDb"
@@ -35,6 +43,78 @@ function makeLogSetInput(
     ...overrides,
   }
 }
+
+it("persists a planned swap for just one run and attributes completed sets to the replacement", () => {
+  const context = makeContext()
+  const { db } = context
+  const session = context.insertSessionTemplate()
+  const original = context.insertExercise()
+  const replacement = context.insertExercise({
+    name: "Front Squat",
+    equipment: ["barbell", "rack"],
+  })
+  const planned = context.insertPlannedExercise({
+    sessionTemplateId: session.id,
+    exerciseId: original.id,
+    sets: 1,
+  })
+  const run = context.insertWorkoutLog({
+    sessionTemplateId: session.id,
+    userId: null,
+  })
+  db.insert(userProfile)
+    .values({
+      id: "profile",
+      goal: "strength",
+      experience: "intermediate",
+      equipment: ["barbell", "rack"],
+      sessionsPerWeek: 3,
+      sessionLengthMin: 45,
+    })
+    .run()
+  const input = {
+    workoutLogId: run.id,
+    prescriptionRef: {
+      kind: "planned" as const,
+      plannedExerciseId: planned.id,
+    },
+    expectedExerciseId: original.id,
+    replacementExerciseId: replacement.id,
+  }
+
+  swapWorkoutExerciseOperation(db, input)
+  swapWorkoutExerciseOperation(db, input)
+  const loaded = getWorkoutRunOperation(db, run.id).exercises[0]
+  expect(loaded.exercise.id).toBe(replacement.id)
+  expect(loaded.prescription.loadKg).toBe(20)
+  expect(loaded.prescription.ref).toEqual(input.prescriptionRef)
+  expect(() =>
+    logSetOperation(db, makeLogSetInput(run.id, planned.id))
+  ).toThrow(/conflict/)
+  logSetOperation(
+    db,
+    makeLogSetInput(run.id, planned.id, { expectedExerciseId: replacement.id })
+  )
+  expect(() =>
+    swapWorkoutExerciseOperation(db, {
+      ...input,
+      expectedExerciseId: replacement.id,
+      replacementExerciseId: original.id,
+    })
+  ).toThrow(/committed set/)
+  expect(
+    completeSessionOperation(db, { workoutLogId: run.id }).progressionChanges
+  ).toEqual([])
+  expect(workoutHistory(db).latest.has(replacement.id)).toBe(true)
+  expect(workoutHistory(db).latest.has(original.id)).toBe(false)
+  expect(
+    db
+      .select()
+      .from(plannedExercise)
+      .where(eq(plannedExercise.id, planned.id))
+      .get()?.exerciseId
+  ).toBe(original.id)
+})
 
 describe("logSetOperation", () => {
   it("returns the existing row when the same prescribed set is retried", () => {

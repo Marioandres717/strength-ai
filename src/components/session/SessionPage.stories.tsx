@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { userEvent, within } from "storybook/test"
 import { run, sessionExercise } from "../../stories/fixtures"
+import { prescriptionId } from "../../types/session"
 import { SessionPage } from "./SessionPage"
 import {
   fixtureSetsBefore,
@@ -53,6 +55,36 @@ export const Resting: Story = {
           restSeconds: 120,
         }),
     },
+  },
+}
+const replacement = {
+  ...sessionExercise,
+  exercise: {
+    ...sessionExercise.exercise,
+    id: "front-squat",
+    name: "Front Squat",
+  },
+  prescription: { ...sessionExercise.prescription, loadKg: 40 },
+}
+export const SwappingExercise: Story = {
+  args: {
+    loaderData: {
+      ...run,
+      swapOptions: {
+        [prescriptionId(sessionExercise.prescription.ref)]: [replacement],
+      },
+    },
+    persistence: {
+      ...meta.args.persistence,
+      swap: () => Promise.resolve(replacement),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: "Swap exercise",
+      })
+    )
   },
 }
 export const Complete: Story = {

@@ -9,6 +9,7 @@ import {
   sessionTemplate,
   setLog,
   workoutLog,
+  workoutExerciseSwap,
   userProfile,
 } from "../../lib/schema"
 import { canApplyProgramRules, computeProgression } from "../../lib/rules"
@@ -146,7 +147,16 @@ export async function getFeedbackDataOperation(
 
   const progressionChanges: ProgressionChange[] = []
 
+  const swapped = new Set(
+    database
+      .select({ id: workoutExerciseSwap.prescriptionId })
+      .from(workoutExerciseSwap)
+      .where(eq(workoutExerciseSwap.workoutLogId, workoutLogId))
+      .all()
+      .map(({ id }) => id)
+  )
   for (const [, { planned, exercise: ex, sets }] of setsByExercise) {
+    if (swapped.has(planned.id)) continue
     const decision = computeProgression(
       {
         plannedExerciseId: planned.id,

@@ -19,7 +19,7 @@ import {
   saveFeedbackOperation,
   type SaveFeedbackInput,
 } from "../../functions/saveFeedback"
-import { fireEvent, render, screen, waitFor } from "../../test/utils"
+import { act, fireEvent, render, screen, waitFor } from "../../test/utils"
 import { createWorkoutTestDb } from "../../test/workoutDb"
 import { FeedbackPage as FeedbackPageComponent } from "../feedback/FeedbackPage"
 function FeedbackPage(
@@ -37,6 +37,7 @@ function FeedbackPage(
 import { SessionPage as SessionPageComponent } from "./SessionPage"
 import type { SessionPersistence } from "./SessionPage"
 import type { GetSessionDataResult } from "../../functions/getSessionData"
+import { useSessionStore } from "../../stores/sessionStore"
 const onlinePersistence: SessionPersistence = {
   prepare: (run) => Promise.resolve(run),
   commit: async (id, entry) =>
@@ -252,6 +253,36 @@ afterEach(() => {
 })
 
 describe("workout flow integration", () => {
+  it("opens the prefilled set when rest expires", async () => {
+    const context = makeContext()
+    const flow = seedWorkoutFlow(context)
+    await renderSession(flow.currentSession.id)
+    const logButton = await screen.findByRole("button", {
+      name: "Complete Set & Rest",
+    })
+    act(() => {
+      useSessionStore.getState().setInputWeight(92.5)
+      useSessionStore.getState().setInputReps(7)
+    })
+    fireEvent.click(logButton)
+    expect(
+      await screen.findByRole("timer", { name: "Rest time remaining" })
+    ).toBeVisible()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000)
+    try {
+      act(() => useSessionStore.getState().tickTimer())
+    } finally {
+      clock.mockRestore()
+    }
+    expect(
+      screen.getByRole("button", { name: "Complete Workout" })
+    ).toBeVisible()
+    expect(useSessionStore.getState()).toMatchObject({
+      inputWeight: 92.5,
+      inputReps: 7,
+    })
+  })
+
   it("covers session execution, refresh resume, completion ordering, and feedback persistence", async () => {
     const context = makeContext()
     const flow = seedWorkoutFlow(context)

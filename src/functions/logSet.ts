@@ -11,6 +11,7 @@ const inputSchema = z.object({
   workoutLogId: z.string().min(1),
   plannedExerciseId: z.string().min(1).optional(),
   prescriptionRef: prescriptionRefSchema.optional(),
+  expectedExerciseId: z.string().min(1).optional(),
   setNumber: z.number().int().min(1),
   weightKg: z.number().min(0).max(500),
   reps: z.number().int().min(0).max(100),

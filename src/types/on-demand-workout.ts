@@ -3,6 +3,7 @@ import type {
   ExerciseInfo,
   SessionExercise,
   OnDemandWorkoutRunSnapshot,
+  WorkoutSwapOptions,
 } from "./session"
 import {
   exerciseTargetSchema,
@@ -101,6 +102,7 @@ export interface OnDemandWorkoutPreview {
   units: "kg" | "lbs"
   exercises: SessionExercise[]
   alternatives: Record<string, ExerciseInfo[]>
+  swapOptions?: WorkoutSwapOptions
   snapshot: OnDemandWorkoutRunSnapshot
   blocks?: WorkoutBlock[]
 }

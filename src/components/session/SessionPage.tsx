@@ -1,4 +1,9 @@
-import type { SessionRun } from "../../types/session"
+import { prescriptionId, setKey } from "../../types/session"
+import type {
+  PrescriptionRef,
+  SessionExercise,
+  SessionRun,
+} from "../../types/session"
 import { plannedSessionAdapter } from "../../lib/plannedSessionAdapter"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
@@ -10,6 +15,7 @@ import {
   loadRun,
   getLocalRun,
   saveHoldTimer,
+  swapWorkoutExerciseLocally,
 } from "../../lib/workoutPersistence"
 import type { SetCommit } from "../../lib/workoutPersistence"
 import type { GetSessionDataResult } from "../../functions/getSessionData"
@@ -27,10 +33,13 @@ import { TimedHoldView } from "./TimedHoldView"
 import { sessionStepKey } from "../../../lib/workoutSequence"
 import type { HoldTimer, SavedHoldTimer } from "../../lib/holdTimer"
 import type { SessionInitPayload } from "../../stores/sessionStore"
+import { getWorkoutSwapOptions } from "../../../lib/workoutSwaps"
+import { WorkoutSwapPicker } from "./WorkoutSwapPicker"
 
 export interface SessionPersistence {
   updateRest?: typeof saveRestDeadline
   updateHold?: (id: string, holdTimer: SavedHoldTimer) => Promise<void>
+  swap?: typeof swapWorkoutExerciseLocally
   prepare: (run: SessionRun) => Promise<SessionInitPayload>
   commit: (id: string, entry: SetCommit) => Promise<string>
   complete: (id: string) => Promise<{ workoutLogId: string }>
@@ -44,6 +53,7 @@ const localPersistence: SessionPersistence = {
   complete: completeWorkoutLocally,
   updateRest: saveRestDeadline,
   updateHold: saveHoldTimer,
+  swap: swapWorkoutExerciseLocally,
 }
 
 interface SessionPageProps {
@@ -59,13 +69,19 @@ export function SessionPage({
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [completionError, setCompletionError] = useState<string | null>(null)
   const [timerError, setTimerError] = useState<string | null>(null)
+  const [swapRef, setSwapRef] = useState<PrescriptionRef | null>(null)
+  const [swapPending, setSwapPending] = useState(false)
+  const [swapError, setSwapError] = useState<string | null>(null)
   const isCompletingRef = useRef(false)
+  const [holdDraft, setHoldDraft] = useState<SavedHoldTimer | null>(null)
 
   const {
     initSession,
+    replaceExercise,
     reset,
     phase,
     exercises,
+    swapOptions,
     sequence,
     currentStepIndex,
     initialHoldTimer,
@@ -265,7 +281,69 @@ export function SessionPage({
 
   const currentExercise = exercises[currentExerciseIndex]
   const activeKey = sessionStepKey(exercises, step)
+  const activeViewKey = `${activeKey}:${currentExercise.exercise.id}`
+  const savedHold =
+    holdDraft?.setKey === activeKey &&
+    holdDraft.exerciseId === currentExercise.exercise.id
+      ? holdDraft
+      : initialHoldTimer
   const next = sequence[currentStepIndex + 1]
+
+  function optionsFor(entry: SessionExercise): SessionExercise[] {
+    const ref = entry.prescription.ref
+    if (
+      !persistence.swap ||
+      isSubmitting ||
+      loggedSets.some(
+        (set) =>
+          set.syncStatus !== "failed" &&
+          set.prescriptionRef.kind === ref.kind &&
+          prescriptionId(set.prescriptionRef) === prescriptionId(ref)
+      )
+    )
+      return []
+    return getWorkoutSwapOptions({ exercises, swapOptions }, ref)
+  }
+
+  const swapExercise =
+    swapRef &&
+    exercises.find(
+      ({ prescription }) =>
+        prescription.ref.kind === swapRef.kind &&
+        prescriptionId(prescription.ref) === prescriptionId(swapRef)
+    )
+
+  function openSwap(ref: PrescriptionRef) {
+    setSwapError(null)
+    setSwapRef(ref)
+  }
+
+  async function handleSwap(exerciseId: string) {
+    if (!swapRef || !swapExercise || !persistence.swap || swapPending) return
+    setSwapPending(true)
+    setSwapError(null)
+    try {
+      const replacement = await persistence.swap({
+        workoutLogId,
+        prescriptionRef: swapRef,
+        expectedExerciseId: swapExercise.exercise.id,
+        replacementExerciseId: exerciseId,
+      })
+      if (useSessionStore.getState().workoutLogId !== workoutLogId) return
+      replaceExercise(swapRef, replacement)
+      if (holdDraft?.setKey === setKey(swapRef, 1)) setHoldDraft(null)
+      setSwapRef(null)
+    } catch (error) {
+      setSwapError(
+        error instanceof Error
+          ? error.message
+          : "Could not save the replacement."
+      )
+    } finally {
+      setSwapPending(false)
+    }
+  }
+
   const timedTarget =
     currentExercise.prescription.target?.kind === "duration"
       ? currentExercise.prescription.target
@@ -284,8 +362,14 @@ export function SessionPage({
   }
 
   function handleHoldUpdate(timer: HoldTimer) {
+    const draft = {
+      setKey: activeKey,
+      exerciseId: currentExercise.exercise.id,
+      timer,
+    }
+    setHoldDraft(draft)
     void persistence
-      .updateHold?.(workoutLogId, { setKey: activeKey, timer })
+      .updateHold?.(workoutLogId, draft)
       .then(() => setTimerError(null))
       .catch(() =>
         setTimerError("Could not save the hold timer on this device.")
@@ -359,10 +443,31 @@ export function SessionPage({
           timed={timedTarget !== undefined}
         />
 
-        {phase === "active_set" ? (
+        {phase === "active_set" &&
+          !swapExercise &&
+          optionsFor(currentExercise).length > 0 && (
+            <button
+              type="button"
+              className="workout-control mt-3 min-h-11 self-start px-3 text-sm"
+              onClick={() => openSwap(currentExercise.prescription.ref)}
+            >
+              Swap exercise
+            </button>
+          )}
+
+        {swapExercise ? (
+          <WorkoutSwapPicker
+            current={swapExercise}
+            options={optionsFor(swapExercise)}
+            pending={swapPending}
+            error={swapError}
+            onSwap={(id) => void handleSwap(id)}
+            onBack={() => setSwapRef(null)}
+          />
+        ) : phase === "active_set" ? (
           timedTarget ? (
             <TimedHoldView
-              key={activeKey}
+              key={activeViewKey}
               step={step}
               next={next}
               exercises={exercises}
@@ -370,8 +475,10 @@ export function SessionPage({
               units={units}
               target={timedTarget}
               initialTimer={
-                initialHoldTimer?.setKey === activeKey
-                  ? initialHoldTimer.timer
+                savedHold?.setKey === activeKey &&
+                (!savedHold.exerciseId ||
+                  savedHold.exerciseId === currentExercise.exercise.id)
+                  ? savedHold.timer
                   : undefined
               }
               isSubmitting={isSubmitting}
@@ -382,7 +489,7 @@ export function SessionPage({
             />
           ) : step.block ? (
             <StructuredSetView
-              key={activeKey}
+              key={activeViewKey}
               step={step}
               next={next}
               exercises={exercises}
@@ -392,7 +499,7 @@ export function SessionPage({
             />
           ) : (
             <SetDetailView
-              key={activeKey}
+              key={activeViewKey}
               exercise={currentExercise}
               setNumber={currentSetNumber}
               totalSets={currentExercise.prescription.sets}

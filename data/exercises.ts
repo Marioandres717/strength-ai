@@ -338,6 +338,12 @@ const scheduledExercises: CatalogEntry[] = [
     equipment: ["bodyweight"],
   },
   {
+    name: "Dumbbell Standing Calf Raise",
+    movement: "isolation",
+    primaryMuscles: ["calves"],
+    equipment: ["dumbbell"],
+  },
+  {
     name: "Cable Fly",
     movement: "isolation",
     primaryMuscles: ["chest"],

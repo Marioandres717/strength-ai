@@ -5,6 +5,7 @@ export type HoldTimer =
 
 export interface SavedHoldTimer {
   setKey: string
+  exerciseId?: string
   timer: HoldTimer
 }
 

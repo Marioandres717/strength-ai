@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import type * as schema from "./schema"
 import {
@@ -7,6 +7,7 @@ import {
   plannedExercise,
   setLog,
   workoutLog,
+  workoutExerciseSwap,
 } from "./schema"
 import type { LoadHistory } from "./loadSuggestions"
 
@@ -39,7 +40,23 @@ export function workoutHistory(
       plannedExercise,
       eq(setLog.plannedExerciseId, plannedExercise.id)
     )
-    .innerJoin(exercise, eq(plannedExercise.exerciseId, exercise.id))
+    .leftJoin(
+      workoutExerciseSwap,
+      and(
+        eq(workoutExerciseSwap.workoutLogId, workoutLog.id),
+        eq(workoutExerciseSwap.prescriptionId, plannedExercise.id)
+      )
+    )
+    .innerJoin(
+      exercise,
+      or(
+        eq(workoutExerciseSwap.exerciseId, exercise.id),
+        and(
+          isNull(workoutExerciseSwap.exerciseId),
+          eq(plannedExercise.exerciseId, exercise.id)
+        )
+      )
+    )
     .where(and(scope, isNotNull(workoutLog.completedAt)))
     .orderBy(desc(workoutLog.completedAt), desc(setLog.loggedAt))
     .all()
@@ -51,7 +68,23 @@ export function workoutHistory(
       onDemandWorkoutExercise,
       eq(setLog.onDemandWorkoutExerciseId, onDemandWorkoutExercise.id)
     )
-    .innerJoin(exercise, eq(onDemandWorkoutExercise.exerciseId, exercise.id))
+    .leftJoin(
+      workoutExerciseSwap,
+      and(
+        eq(workoutExerciseSwap.workoutLogId, workoutLog.id),
+        eq(workoutExerciseSwap.prescriptionId, onDemandWorkoutExercise.id)
+      )
+    )
+    .innerJoin(
+      exercise,
+      or(
+        eq(workoutExerciseSwap.exerciseId, exercise.id),
+        and(
+          isNull(workoutExerciseSwap.exerciseId),
+          eq(onDemandWorkoutExercise.exerciseId, exercise.id)
+        )
+      )
+    )
     .where(and(scope, isNotNull(workoutLog.completedAt)))
     .orderBy(desc(workoutLog.completedAt), desc(setLog.loggedAt))
     .all()

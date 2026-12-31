@@ -115,7 +115,7 @@ beforeEach(() => {
 })
 
 describe("initSession", () => {
-  it("seeds active-set inputs from the first missing prescribed set", () => {
+  it("seeds the next set with committed weight and reps and the prescribed RIR", () => {
     useSessionStore.getState().initSession(
       makeInitPayload({
         exercises: [
@@ -131,6 +131,8 @@ describe("initSession", () => {
           makePersistedSet({
             prescriptionRef: { kind: "planned", plannedExerciseId: "pe-1" },
             setNumber: 1,
+            weightKg: 87.5,
+            reps: 9,
           }),
         ],
       })
@@ -140,8 +142,8 @@ describe("initSession", () => {
     expect(state.phase).toBe("active_set")
     expect(state.currentExerciseIndex).toBe(0)
     expect(state.currentSetNumber).toBe(2)
-    expect(state.inputWeight).toBe(80)
-    expect(state.inputReps).toBe(6)
+    expect(state.inputWeight).toBe(87.5)
+    expect(state.inputReps).toBe(9)
     expect(state.inputRir).toBe(1)
   })
 
@@ -184,11 +186,15 @@ describe("initSession", () => {
           makePersistedSet({
             prescriptionRef: { kind: "planned", plannedExerciseId: "pe-1" },
             setNumber: 1,
+            weightKg: 87.5,
+            reps: 9,
           }),
           makePersistedSet({
             setLogId: "set-log-2",
             prescriptionRef: { kind: "planned", plannedExerciseId: "pe-1" },
             setNumber: 3,
+            weightKg: 100,
+            reps: 12,
             loggedAt: new Date("2024-06-01T10:01:00Z"),
           }),
         ],
@@ -199,6 +205,8 @@ describe("initSession", () => {
     expect(state.currentExerciseIndex).toBe(0)
     expect(state.currentSetNumber).toBe(2)
     expect(state.phase).toBe("active_set")
+    expect(state.inputWeight).toBe(87.5)
+    expect(state.inputReps).toBe(9)
   })
 
   it("goes straight to session_complete when all prescribed sets are already saved", () => {
@@ -450,9 +458,10 @@ describe("on-demand session blocks", () => {
     for (const station of [0, 1, 2, 0]) {
       const state = useSessionStore.getState()
       expect(state.currentExerciseIndex).toBe(station)
+      if (state.currentSetNumber === 2) expect(state.inputReps).toBe(11)
       await state.commitSet({
         weightKg: 0,
-        reps: station === 1 ? 0 : 8,
+        reps: station === 1 ? 0 : station === 0 ? 11 : 8,
         rirActual: station === 1 ? 0 : 2,
         durationSeconds: station === 1 ? 47 : undefined,
         onPersist: persist,

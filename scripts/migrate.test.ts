@@ -99,7 +99,7 @@ describe("production migration runner", () => {
         reopened
           .prepare("SELECT count(*) AS count FROM __drizzle_migrations")
           .get()
-      ).toEqual({ count: 4 })
+      ).toEqual({ count: 5 })
       expect(reopened.pragma("foreign_keys", { simple: true })).toBe(1)
     } finally {
       reopened.close()

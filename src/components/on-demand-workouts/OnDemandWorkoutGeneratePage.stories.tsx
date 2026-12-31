@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { userEvent, within } from "storybook/test"
 import { fn } from "storybook/test"
 import { OnDemandWorkoutGenerator } from "./OnDemandWorkoutGenerator"
 import { OnDemandRequestStatus } from "./OnDemandRequestStatus"
@@ -43,6 +44,17 @@ export const ProfileDefaults: Story = {
       units: "lbs",
     },
     initialPrompt: "45 min, upper body with an arms finisher",
+  },
+}
+
+export const EquipmentCustomization: Story = {
+  args: ProfileDefaults.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Minimal" })
+    )
+    await userEvent.click(canvas.getByRole("button", { name: "Customize (1)" }))
   },
 }
 

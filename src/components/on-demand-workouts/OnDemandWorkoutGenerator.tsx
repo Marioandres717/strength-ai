@@ -7,12 +7,10 @@ import {
   Check,
   ChevronDown,
   Dumbbell,
-  Plus,
   Sparkles,
   Target,
   X,
 } from "lucide-react"
-import { exercises } from "../../../data/exercises"
 import { inferWorkoutEffort } from "../../../lib/workoutEffort"
 import type { getOnDemandWorkoutDefaultsFn } from "../../functions/getOnDemandWorkoutDefaults"
 import { parseOnDemandWorkoutPrompt } from "../../types/on-demand-workout"
@@ -29,18 +27,11 @@ import {
 } from "../ui/field"
 import { Input } from "../ui/input"
 import { Textarea } from "../ui/textarea"
+import { WorkoutEquipmentSelector } from "./WorkoutEquipmentSelector"
 import { WorkoutEditorHeader } from "./WorkoutEditorHeader"
 import { effortOptions } from "./workoutEffortOptions"
 import "./onDemandWorkoutGenerator.css"
 
-const equipmentKeys = [
-  ...new Set(exercises.flatMap((exercise) => exercise.equipment)),
-].sort()
-const equipmentPresets = [
-  { label: "Full gym", items: equipmentKeys, icon: Dumbbell },
-  { label: "Home dumbbells", items: ["dumbbell", "bench"], icon: Bolt },
-  { label: "Bodyweight", items: ["bodyweight"], icon: Bed },
-]
 const durations = [30, 45, 60, 90]
 const focuses = [
   { value: "mixed", label: "Mixed" },
@@ -135,11 +126,9 @@ export function OnDemandWorkoutGenerator({
     setTime(value)
   }
 
-  function toggleEquipment(key: string, selected: boolean) {
+  function changeEquipment(next: string[]) {
     setEquipmentOverridden(true)
-    setEquipment((current) =>
-      selected ? [...current, key] : current.filter((item) => item !== key)
-    )
+    setEquipment(next)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -378,72 +367,10 @@ export function OnDemandWorkoutGenerator({
                 ))}
               </div>
             </FieldSet>
-            <FieldSet
-              className="gap-2"
-              aria-describedby="generator-equipment-description"
-            >
-              <FieldLegend className="section-label leading-3.5">
-                Available equipment
-              </FieldLegend>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs">
-                <p
-                  id="generator-equipment-description"
-                  className="generator-muted"
-                >
-                  Select only what you have available.
-                </p>
-                <p className="generator-mint tabular-nums">
-                  {equipment.length} selected
-                </p>
-              </div>
-              <div
-                role="group"
-                aria-label="Equipment presets"
-                className="grid grid-cols-3 gap-2"
-              >
-                {equipmentPresets.map(({ label, items, icon: Icon }) => (
-                  <Button
-                    key={label}
-                    type="button"
-                    variant="ghost"
-                    className="generator-option min-h-12 flex-col gap-1 px-1 py-2 text-center text-xs whitespace-normal"
-                    aria-pressed={
-                      items.length === equipment.length &&
-                      items.every((item) => equipment.includes(item))
-                    }
-                    onClick={() => {
-                      setEquipmentOverridden(true)
-                      setEquipment(items)
-                    }}
-                  >
-                    <Icon aria-hidden="true" />
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {equipmentKeys.map((key) => {
-                  const selected = equipment.includes(key)
-                  const Icon = selected ? Check : Plus
-                  return (
-                    <label
-                      key={key}
-                      className="generator-choice gap-1.5 text-xs"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        onChange={(event) =>
-                          toggleEquipment(key, event.target.checked)
-                        }
-                      />
-                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>{key}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </FieldSet>
+            <WorkoutEquipmentSelector
+              equipment={equipment}
+              onChange={changeEquipment}
+            />
             <Field className="gap-2">
               <FieldLabel
                 htmlFor="workout-units"

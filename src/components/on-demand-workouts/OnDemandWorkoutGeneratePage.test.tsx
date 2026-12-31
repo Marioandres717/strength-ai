@@ -180,6 +180,35 @@ describe("on-demand request status", () => {
     })
   })
 
+  it("customizes the Minimal preset and retains manual equipment across prompt edits", async () => {
+    render(<OnDemandWorkoutGeneratePage />)
+    await screen.findByRole("heading", { name: "Recent requests" })
+    const preset = screen.getByRole("button", { name: "Minimal" })
+    fireEvent.click(preset)
+    expect(preset).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.queryByRole("checkbox", { name: "pull-up bar" })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Customize (1)" }))
+    expect(screen.getByRole("checkbox", { name: "pull-up bar" })).toBeChecked()
+    fireEvent.click(screen.getByRole("checkbox", { name: "bench" }))
+    expect(preset).toHaveAttribute("aria-pressed", "false")
+    fireEvent.click(screen.getByRole("button", { name: "Customize (2)" }))
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you want to train?" }),
+      {
+        target: { value: "30 min, dumbbells only, upper body" },
+      }
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Generate workout" }))
+    await waitFor(() =>
+      expect(api.generate.mock.lastCall?.[0].data.equipment).toEqual([
+        "pull-up bar",
+        "bench",
+      ])
+    )
+  })
+
   it("selects requests and confirms checking an unchanged status", async () => {
     render(<OnDemandWorkoutGeneratePage />)
     fireEvent.click(

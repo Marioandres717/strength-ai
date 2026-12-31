@@ -65,6 +65,20 @@ export interface SessionExercise {
   priorPerformance: PriorPerformance | null
 }
 
+export type WorkoutSwapOptions = Record<string, SessionExercise[]>
+
+export interface WorkoutSwapInput {
+  workoutLogId: string
+  prescriptionRef: PrescriptionRef
+  expectedExerciseId: string
+  replacementExerciseId: string
+}
+
+export type WorkoutSwapDetails = Pick<
+  SessionPrescription,
+  "loadKg" | "loadBasis" | "loadHistoryAt" | "coachNote"
+>
+
 export interface PersistedSet {
   setLogId: string
   prescriptionRef: PrescriptionRef
@@ -91,6 +105,7 @@ export interface SessionRun {
   snapshot?: OnDemandWorkoutRunSnapshot
   blocks?: WorkoutBlock[]
   effort?: WorkoutEffort
+  swapOptions?: WorkoutSwapOptions
 }
 
 interface OnDemandWorkoutRunSnapshotBase {
