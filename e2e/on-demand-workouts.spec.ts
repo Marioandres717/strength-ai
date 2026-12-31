@@ -20,9 +20,11 @@ import {
   deleteOnDemandWorkoutOperation,
   editOnDemandWorkoutOperation,
   getOnDemandWorkoutOperation,
+  getWorkoutRunOperation,
 } from "../lib/onDemandWorkouts.server"
 import type { OnDemandWorkoutPreview } from "../src/types/on-demand-workout"
 import { prescriptionId } from "../src/types/session"
+import { seedSwapTimeBudgetWorkout } from "../src/test/swapTimeBudget.fixture"
 
 let database: E2EDatabase, preview: OnDemandWorkoutPreview
 test.beforeEach(() => {
@@ -249,11 +251,12 @@ test("generation uses profile defaults and regeneration retains the source promp
   await expect(page.getByRole("radio", { name: "Advanced" })).toBeChecked()
   await expect(page.getByLabel("Display units")).toHaveValue("lbs")
   await expect(page.getByRole("radio", { name: "Strength" })).toBeChecked()
+  await page.getByRole("button", { name: "Customize (2)" }).click()
   await expect(
     page.getByRole("checkbox", { name: "barbell", exact: true })
   ).toBeChecked()
   await expect(
-    page.getByRole("checkbox", { name: "dumbbell", exact: true })
+    page.getByRole("checkbox", { name: "dumbbells", exact: true })
   ).not.toBeChecked()
   await page.goto(`/on-demand-workouts/new?from=${preview.id}`)
   await expect(page.getByLabel("What do you want to train?")).toHaveValue(
@@ -270,6 +273,7 @@ test("prompt edits preserve explicit time and equipment overrides", async ({
   await prompt.fill("40 min, dumbbells only")
   await expect(page.getByLabel("Minutes available")).toHaveValue("40")
   await page.getByLabel("Minutes available").fill("20")
+  await page.getByRole("button", { name: "Customize (1)" }).click()
   await page.getByRole("checkbox", { name: "bench", exact: true }).check()
   await prompt.fill("40 min, dumbbells only, upper body")
   await expect(page.getByLabel("Minutes available")).toHaveValue("20")
@@ -297,8 +301,9 @@ test("duration shortcuts retain valid custom times and block invalid submissions
   await page.getByRole("button", { name: "40 min DB Upper & Arms" }).click()
   const time = page.getByLabel("Minutes available")
   await expect(time).toHaveValue("40")
+  await page.getByRole("button", { name: "Customize (1)" }).click()
   await expect(
-    page.getByRole("checkbox", { name: "dumbbell", exact: true })
+    page.getByRole("checkbox", { name: "dumbbells", exact: true })
   ).toBeChecked()
 
   const shortcut = page.getByRole("button", { name: "60 min", exact: true })
@@ -481,6 +486,43 @@ test("remote refresh preserves pending local sets and their outbox commands", as
   ).toHaveLength(1)
 })
 
+test("an offline swap respects the saved time budget and syncs a compatible replacement", async ({
+  page,
+  context,
+}) => {
+  const { preview, frontSquat } = seedSwapTimeBudgetWorkout(database.db)
+  await page.goto(`/on-demand-workouts/${preview.id}`)
+  await expect(page.getByRole("heading", { name: preview.title })).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    )
+    .toBe(true)
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "Start workout", exact: true }).click()
+  await expect(page).toHaveURL(/\/workout\//)
+  const runId = page.url().split("/").at(-1)!
+  await page.getByRole("button", { name: "Swap exercise", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: /Dumbbell Walking Lunges/ })
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: /Dumbbell Front Squat/ }).click()
+  await expect(
+    page.getByRole("heading", { name: frontSquat.name })
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole("heading", { name: frontSquat.name })
+  ).toBeVisible()
+  await context.setOffline(false)
+  await expect(
+    page.getByText("All workouts synced.", { exact: true })
+  ).toBeVisible()
+  expect(
+    getWorkoutRunOperation(database.db, runId).exercises[0].exercise.id
+  ).toBe(frontSquat.id)
+})
+
 test("cold offline launch, durable rest/resume, completion, feedback and tombstone replay", async ({
   page,
   context,
@@ -516,10 +558,26 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
     .click()
   await expect(offline).toHaveURL(/\/workout\//)
   const runId = offline.url().split("/").at(-1)!
+  const replacement = preview.swapOptions?.[
+    prescriptionId(preview.exercises[0].prescription.ref)
+  ]?.find(({ exercise }) => exercise.id !== preview.exercises[0].exercise.id)
+  if (!replacement) throw new Error("Missing offline swap fixture.")
+  await offline
+    .getByRole("button", { name: "Swap exercise", exact: true })
+    .click()
+  await offline
+    .getByRole("button", { name: new RegExp(replacement.exercise.name) })
+    .click()
+  await expect(
+    offline.getByRole("heading", { name: replacement.exercise.name })
+  ).toBeVisible()
   await offline.getByRole("button", { name: "Complete Set & Rest" }).click()
   await expect(offline.getByText("Resting", { exact: true })).toBeVisible()
   await offline.reload()
   await expect(offline.getByText("Resting", { exact: true })).toBeVisible()
+  await expect(
+    offline.getByRole("timer", { name: "Rest time remaining" })
+  ).toBeVisible()
   await offline.getByRole("button", { name: "Skip", exact: true }).click()
   await offline
     .getByRole("button", { name: "Complete Workout", exact: true })
@@ -565,6 +623,9 @@ test("cold offline launch, durable rest/resume, completion, feedback and tombsto
       .where(eq(setLog.workoutLogId, runId))
       .all()
   ).toHaveLength(2)
+  expect(
+    getWorkoutRunOperation(database.db, runId).exercises[0].exercise.id
+  ).toBe(replacement.exercise.id)
   expect(database.db.select().from(plannedExercise).all()).toEqual(
     programBefore
   )

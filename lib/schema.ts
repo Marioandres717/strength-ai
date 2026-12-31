@@ -1,4 +1,7 @@
-import type { OnDemandWorkoutRunSnapshot } from "../src/types/session"
+import type {
+  OnDemandWorkoutRunSnapshot,
+  WorkoutSwapDetails,
+} from "../src/types/session"
 import type { ExerciseTarget, WorkoutBlock } from "../src/types/workout-blocks"
 import type {
   ResolvedOnDemandWorkoutConstraints,
@@ -11,6 +14,7 @@ import {
   index,
   uniqueIndex,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -337,6 +341,23 @@ export const workoutLog = sqliteTable(
 // set_log
 // ---------------------------------------------------------------------------
 
+export const workoutExerciseSwap = sqliteTable(
+  "workout_exercise_swap",
+  {
+    workoutLogId: text("workout_log_id")
+      .notNull()
+      .references(() => workoutLog.id, { onDelete: "cascade" }),
+    prescriptionId: text("prescription_id").notNull(),
+    exerciseId: text("exercise_id")
+      .notNull()
+      .references(() => exercise.id),
+    details: text("details", { mode: "json" })
+      .$type<WorkoutSwapDetails>()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workoutLogId, t.prescriptionId] })]
+)
+
 export const setLog = sqliteTable(
   "set_log",
   {
@@ -389,6 +410,7 @@ export const schema = {
   sessionTemplate,
   plannedExercise,
   workoutLog,
+  workoutExerciseSwap,
   setLog,
 }
 

@@ -1,5 +1,10 @@
 import { saveFeedbackFn } from "../functions/saveFeedback"
-import type { SessionRun, PrescriptionRef } from "../types/session"
+import type {
+  SessionRun,
+  PrescriptionRef,
+  WorkoutSwapInput,
+  SessionExercise,
+} from "../types/session"
 import { setKey } from "../types/session"
 import type {
   OnDemandWorkoutPreview,
@@ -25,10 +30,12 @@ import { prescriptionId } from "../types/session"
 import { summarizeOnDemandWorkout, summarizeWorkout } from "./workoutTelemetry"
 import { getRunSequence, sessionStepKey } from "../../lib/workoutSequence"
 import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
+import { applyWorkoutSwap, getWorkoutSwapOptions } from "../../lib/workoutSwaps"
 import type { SavedHoldTimer } from "./holdTimer"
 
 export interface SetCommit {
   prescriptionRef: PrescriptionRef
+  expectedExerciseId?: string
   setNumber: number
   weightKg: number
   reps: number
@@ -45,6 +52,8 @@ export interface LocalRun {
   completionAcknowledged: boolean
   restDeadline: number | null
   restSeconds: number
+  swapEditVersion?: number
+  pendingSwaps?: number
   holdTimer?: LocalHoldTimer | null
   returnTo: "/" | "/on-demand-workouts"
 }
@@ -56,6 +65,7 @@ export interface LocalSet extends Omit<SetCommit, "loggedAt"> {
 }
 export type OutboxCommand =
   | { kind: "start"; data: StartWorkoutInput }
+  | { kind: "swap"; data: WorkoutSwapInput }
   | { kind: "set"; data: Omit<LocalSet, "setLogId" | "acknowledged"> }
   | { kind: "complete"; data: { workoutLogId: string; completedAt: string } }
   | {
@@ -322,7 +332,10 @@ async function mergeLocalCounts(page: OnDemandWorkoutLibraryPage) {
       })),
   }
 }
-export async function cacheRun(run: SessionRun) {
+export async function cacheRun(
+  run: SessionRun,
+  refresh?: { swapEditVersion: number }
+) {
   const {
     persistedSets: _persisted,
     startedAt,
@@ -342,6 +355,12 @@ export async function cacheRun(run: SessionRun) {
       restSeconds: 0,
       returnTo: run.source.kind === "planned" ? "/" : "/on-demand-workouts",
     }
+    if (
+      refresh &&
+      !row.pendingSwaps &&
+      (row.swapEditVersion ?? 0) === refresh.swapEditVersion
+    )
+      row.run = { ...staticRun, startedAt: new Date(startedAt).toISOString() }
     row.acknowledged = true
     if (completedAt) {
       row.completedAt = new Date(completedAt).toISOString()
@@ -397,8 +416,14 @@ export async function startLocalWorkout(
       units: preview.units,
       startedAt,
       exercises: preview.exercises,
+      swapOptions:
+        preview.swapOptions ??
+        (cached?.preview.revisionId === preview.revisionId
+          ? cached.preview.swapOptions
+          : undefined),
       snapshot: preview.snapshot,
       blocks: preview.blocks,
+      swapTimeLimitSeconds: preview.constraints.timeMinutes * 60,
       effort: preview.constraints.effort,
     },
     completedAt: null,
@@ -484,10 +509,13 @@ export async function loadRun(
   refresh = true
 ): Promise<SessionRun & { holdTimer?: SavedHoldTimer | null }> {
   let local = await repositoryGet<LocalRun>("runs", id)
-  if (!local || (refresh && local.acknowledged && navigator.onLine)) {
+  if (
+    !local ||
+    (refresh && local.acknowledged && !local.pendingSwaps && navigator.onLine)
+  ) {
     try {
       const remote = await getWorkoutRunFn({ data: { workoutLogId: id } })
-      await cacheRun(remote)
+      await cacheRun(remote, { swapEditVersion: local?.swapEditVersion ?? 0 })
     } catch (error) {
       if (!local) throw error
       // Cached runs and pending commands remain usable without a connection.
@@ -509,6 +537,66 @@ export async function loadRun(
     persistedSets: sets.map((s) => ({ ...s, loggedAt: new Date(s.loggedAt) })),
   }
 }
+export async function swapWorkoutExerciseLocally(
+  input: WorkoutSwapInput
+): Promise<SessionExercise> {
+  const { workoutLogId: id, prescriptionRef: ref } = input
+  const slotId = prescriptionId(ref)
+  const holdKey = setKey(ref, 1)
+  const draft = readHoldDraft(id)
+  const replacement = await repositoryTransaction(
+    ["runs", "sets", "outbox"],
+    async (tx) => {
+      const runs = tx.objectStore("runs")
+      const row = (await idbRequest(runs.get(id))) as LocalRun | undefined
+      if (!row || row.completedAt)
+        throw new Error("This workout cannot be changed.")
+      const slot = row.run.exercises.find(
+        ({ prescription }) =>
+          prescription.ref.kind === ref.kind &&
+          prescriptionId(prescription.ref) === slotId
+      )
+      if (slot?.exercise.id !== input.expectedExerciseId)
+        throw new Error(
+          "This exercise changed. Reload the workout and try again."
+        )
+      const setPrefix = `${id}:${holdKey.slice(0, -1)}`
+      const savedSet = await idbRequest(
+        tx
+          .objectStore("sets")
+          .getKey(IDBKeyRange.bound(setPrefix, `${setPrefix}\uffff`))
+      )
+      if (savedSet !== undefined)
+        throw new Error("This exercise already has a committed set.")
+      const option = getWorkoutSwapOptions(row.run, ref).find(
+        ({ exercise }) => exercise.id === input.replacementExerciseId
+      )
+      if (!option) throw new Error("This replacement is unavailable.")
+      const version = (row.swapEditVersion ?? 0) + 1
+      runs.put(
+        {
+          ...row,
+          run: applyWorkoutSwap(row.run, ref, option),
+          swapEditVersion: version,
+          pendingSwaps: (row.pendingSwaps ?? 0) + 1,
+          holdTimer: row.holdTimer?.setKey === holdKey ? null : row.holdTimer,
+        } satisfies LocalRun,
+        id
+      )
+      queueCommand(
+        tx,
+        `${id}:swap:${version}`,
+        { kind: "swap", data: input },
+        version
+      )
+      return option
+    }
+  )
+  if (draft?.holdTimer.setKey === holdKey) clearHoldDraft(id, draft.serialized)
+  notifySync()
+  return replacement
+}
+
 export async function commitWorkoutSet(
   id: string,
   entry: SetCommit
@@ -540,7 +628,15 @@ export async function commitWorkoutSet(
     )
     const step = sequence[sequenceIndex]
     if (!step) throw new Error("Invalid prescribed set.")
-    const target = run.run.exercises[step.exerciseIndex].prescription.target
+    const active = run.run.exercises[step.exerciseIndex]
+    if (
+      entry.expectedExerciseId !== undefined &&
+      entry.expectedExerciseId !== active.exercise.id
+    )
+      throw new Error(
+        "Exercise changed. Reload the workout before logging this set."
+      )
+    const target = active.prescription.target
     const duration = entry.durationSeconds
     if (target?.kind === "duration") {
       if (
@@ -558,6 +654,7 @@ export async function commitWorkoutSet(
     }
     const set = {
       ...entry,
+      expectedExerciseId: active.exercise.id,
       workoutLogId: id,
       loggedAt: entry.loggedAt.toISOString(),
       setLogId: key,
@@ -610,6 +707,17 @@ async function persistHoldTimer(id: string, holdTimer: LocalHoldTimer) {
     const runs = tx.objectStore("runs")
     const run = (await idbRequest(runs.get(id))) as LocalRun | undefined
     if (!run || run.completedAt) return null
+    if (
+      holdTimer.exerciseId &&
+      !run.run.exercises.some(
+        ({ exercise, prescription }) =>
+          exercise.id === holdTimer.exerciseId &&
+          Array.from({ length: prescription.sets }, (_, index) =>
+            setKey(prescription.ref, index + 1)
+          ).includes(holdTimer.setKey)
+      )
+    )
+      return run.holdTimer
     const alreadyCommitted = await idbRequest(
       tx.objectStore("sets").getKey(`${id}:${holdTimer.setKey}`)
     )

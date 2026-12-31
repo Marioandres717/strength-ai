@@ -69,6 +69,7 @@ describe("exercise seeding", () => {
           "Dumbbell Romanian Deadlift",
           "Dumbbell Walking Lunges",
           "Dumbbell Overhead Triceps Extension",
+          "Dumbbell Standing Calf Raise",
         ])
       )
       expect(
@@ -88,6 +89,12 @@ describe("exercise seeding", () => {
           loadBasis: "bodyweight",
           loadHistoryAt: null,
         }))
+      )
+      expect(bodyweight.library.map(({ name }) => name)).toContain(
+        "Calf Raise (Standing)"
+      )
+      expect(bodyweight.library.map(({ name }) => name)).not.toContain(
+        "Dumbbell Standing Calf Raise"
       )
     } finally {
       test.close()

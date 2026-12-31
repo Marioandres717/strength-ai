@@ -1,3 +1,4 @@
+import { prescriptionId } from "../types/session"
 import type { PrescriptionRef } from "../types/session"
 import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
 import { validateWorkoutTimestamp } from "../../lib/workoutValidation"
@@ -9,6 +10,7 @@ import {
   plannedExercise,
   setLog,
   workoutLog,
+  workoutExerciseSwap,
 } from "../../lib/schema"
 import type * as workoutSchema from "../../lib/schema"
 
@@ -18,6 +20,7 @@ export interface LogSetInput {
   workoutLogId: string
   plannedExerciseId?: string
   prescriptionRef?: PrescriptionRef
+  expectedExerciseId?: string
   setNumber: number
   weightKg: number
   reps: number
@@ -79,6 +82,27 @@ export function logSetOperation(
           }
         : null)
     if (!ref) throw new Error("Prescription reference required.")
+    const swap = tx
+      .select({ exerciseId: workoutExerciseSwap.exerciseId })
+      .from(workoutExerciseSwap)
+      .where(
+        and(
+          eq(workoutExerciseSwap.workoutLogId, workout.id),
+          eq(workoutExerciseSwap.prescriptionId, prescriptionId(ref))
+        )
+      )
+      .get()
+    const checkExercise = (originalExerciseId: string) => {
+      if (
+        swap
+          ? input.expectedExerciseId !== swap.exerciseId
+          : input.expectedExerciseId !== undefined &&
+            input.expectedExerciseId !== originalExerciseId
+      )
+        throw new Error(
+          "Set conflicts with the current exercise in this workout."
+        )
+    }
     if (ref.kind === "on_demand_workout") {
       const prescription = tx
         .select()
@@ -91,6 +115,7 @@ export function logSetOperation(
         prescription.userId !== workout.userId
       )
         throw new Error("Exercise does not belong to this workout revision.")
+      checkExercise(prescription.exerciseId)
       if (
         !Number.isInteger(input.setNumber) ||
         input.setNumber < 1 ||
@@ -165,6 +190,7 @@ export function logSetOperation(
       )
     }
 
+    checkExercise(planned.exerciseId)
     if (input.setNumber > planned.sets) {
       throw new Error(
         `Set ${input.setNumber} exceeds the ${planned.sets} prescribed sets for planned exercise ${planned.id}.`

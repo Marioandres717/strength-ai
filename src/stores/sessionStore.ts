@@ -4,17 +4,20 @@ import type {
   SessionRun,
   PrescriptionRef,
   PersistedSet,
+  WorkoutSwapOptions,
 } from "../types/session"
-import { setKey } from "../types/session"
+import { prescriptionId, setKey } from "../types/session"
 import { parseRepRangeLower } from "../../lib/rules"
 import { getRunSequence, sessionStepKey } from "../../lib/workoutSequence"
 import type { WorkoutStep } from "../../lib/workoutSequence"
 import type { SavedHoldTimer } from "../lib/holdTimer"
+import { applyWorkoutSwap } from "../../lib/workoutSwaps"
 export type { SessionExercise } from "../types/session"
 export type SessionPhase = "active_set" | "resting" | "session_complete"
 export type LoggedSetSyncStatus = "pending" | "saved" | "failed"
 export interface LoggedSet {
   prescriptionRef: PrescriptionRef
+  expectedExerciseId?: string
   setNumber: number
   weightKg: number
   reps: number
@@ -41,8 +44,11 @@ interface SessionState {
   title: string
   programName: string | null
 
-  // Exercise list (static after init)
+  // Exercises and run-specific replacements
   exercises: SessionExercise[]
+  blocks: SessionRun["blocks"]
+  swapOptions: WorkoutSwapOptions | undefined
+  swapTimeLimitSeconds: number | undefined
   sequence: WorkoutStep[]
   currentStepIndex: number
   initialHoldTimer: SavedHoldTimer | null
@@ -76,6 +82,7 @@ interface SessionState {
   // ── Actions ──────────────────────────────────────────────────────────────
 
   initSession: (payload: SessionInitPayload) => void
+  replaceExercise: (ref: PrescriptionRef, replacement: SessionExercise) => void
 
   commitSet: (params: {
     weightKg: number
@@ -103,7 +110,11 @@ interface SessionState {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function seedInputs(exercise: SessionExercise) {
+function seedInputs(
+  exercise: SessionExercise,
+  setNumber: number,
+  loggedSets: LoggedSet[]
+) {
   const { target } = exercise.prescription
   const lowerReps = (() => {
     if (target) return target.kind === "reps" ? target.min : 0
@@ -113,9 +124,23 @@ function seedInputs(exercise: SessionExercise) {
       return 8
     }
   })()
+  const previous =
+    target?.kind === "duration"
+      ? undefined
+      : loggedSets.reduce<LoggedSet | undefined>((latest, entry) => {
+          const ref = exercise.prescription.ref
+          return entry.syncStatus === "saved" &&
+            entry.durationSeconds == null &&
+            entry.prescriptionRef.kind === ref.kind &&
+            prescriptionId(entry.prescriptionRef) === prescriptionId(ref) &&
+            entry.setNumber < setNumber &&
+            entry.setNumber > (latest?.setNumber ?? 0)
+            ? entry
+            : latest
+        }, undefined)
   return {
-    inputWeight: exercise.prescription.loadKg,
-    inputReps: lowerReps,
+    inputWeight: previous?.weightKg ?? exercise.prescription.loadKg,
+    inputReps: previous?.reps ?? lowerReps,
     inputRir: exercise.prescription.rirTarget,
   }
 }
@@ -191,7 +216,11 @@ function advanceToNextSet(state: SessionState): Partial<SessionState> {
     currentStepIndex: index,
     currentExerciseIndex: step.exerciseIndex,
     currentSetNumber: step.setNumber,
-    ...seedInputs(state.exercises[step.exerciseIndex]),
+    ...seedInputs(
+      state.exercises[step.exerciseIndex],
+      step.setNumber,
+      state.loggedSets
+    ),
   }
 }
 
@@ -205,6 +234,9 @@ const EMPTY_STATE = {
   title: "",
   programName: "",
   exercises: [] as SessionExercise[],
+  blocks: undefined,
+  swapOptions: undefined,
+  swapTimeLimitSeconds: undefined,
   sequence: [] as WorkoutStep[],
   currentStepIndex: 0,
   initialHoldTimer: null as SavedHoldTimer | null,
@@ -269,6 +301,11 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       title: payload.title,
       programName: payload.programName,
       exercises: payload.exercises,
+      blocks:
+        payload.blocks ??
+        (payload.snapshot?.version === 2 ? payload.snapshot.blocks : undefined),
+      swapOptions: payload.swapOptions,
+      swapTimeLimitSeconds: payload.swapTimeLimitSeconds,
       sequence,
       currentStepIndex: index,
       initialHoldTimer: payload.holdTimer ?? null,
@@ -285,7 +322,34 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       restIntervalId: rest ? setInterval(() => get().tickTimer(), 1000) : null,
       currentExerciseIndex: current?.exerciseIndex ?? 0,
       currentSetNumber: current?.setNumber ?? 1,
-      ...(activeExercise ? seedInputs(activeExercise) : {}),
+      ...(activeExercise && current
+        ? seedInputs(activeExercise, current.setNumber, loggedSets)
+        : {}),
+    })
+  },
+
+  replaceExercise: (ref, replacement) => {
+    set((state) => {
+      const run = applyWorkoutSwap(state, ref, replacement)
+      const active = state.exercises[state.currentExerciseIndex]
+      const replacedActive =
+        active?.prescription.ref.kind === ref.kind &&
+        prescriptionId(active.prescription.ref) === prescriptionId(ref)
+      return {
+        exercises: run.exercises,
+        blocks: run.blocks,
+        sequence: getRunSequence(run),
+        ...(state.phase === "active_set" && replacedActive
+          ? {
+              ...seedInputs(
+                replacement,
+                state.currentSetNumber,
+                state.loggedSets
+              ),
+              initialHoldTimer: null,
+            }
+          : {}),
+      }
     })
   },
 
@@ -307,6 +371,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
     const newEntry: LoggedSet = {
       prescriptionRef: currentExercise.prescription.ref,
+      expectedExerciseId: currentExercise.exercise.id,
       loggedAt:
         state.loggedSets.find(
           (entry) =>
@@ -338,6 +403,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     try {
       const setLogId = await onPersist({
         prescriptionRef: newEntry.prescriptionRef,
+        expectedExerciseId: newEntry.expectedExerciseId,
         setNumber: newEntry.setNumber,
         weightKg: newEntry.weightKg,
         reps: newEntry.reps,
@@ -419,6 +485,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       try {
         const setLogId = await onPersist({
           prescriptionRef: entry.prescriptionRef,
+          expectedExerciseId: entry.expectedExerciseId,
           setNumber: entry.setNumber,
           weightKg: entry.weightKg,
           reps: entry.reps,

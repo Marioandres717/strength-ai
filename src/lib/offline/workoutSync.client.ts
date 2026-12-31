@@ -1,5 +1,6 @@
 import { startWorkoutFn } from "../../functions/startWorkout"
 import { logSetFn } from "../../functions/logSet"
+import { swapWorkoutExerciseFn } from "../../functions/swapWorkoutExercise"
 import { completeSessionFn } from "../../functions/completeSession"
 import { saveFeedbackFn } from "../../functions/saveFeedback"
 import { deleteOnDemandWorkoutFn } from "../../functions/deleteOnDemandWorkout"
@@ -14,7 +15,14 @@ const workerId = crypto.randomUUID()
 let running = false
 let rerunRequested = false
 let retryRequested = false
-const priority = { start: 0, set: 1, complete: 2, feedback: 3, delete: 4 }
+const priority = {
+  start: 0,
+  swap: 1,
+  set: 2,
+  complete: 3,
+  feedback: 4,
+  delete: 5,
+}
 const channel =
   typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel("strength-ai-sync")
@@ -71,6 +79,7 @@ async function flushOutbox(useLease: boolean) {
       const c = entry.command
       let setLogId: string | undefined
       if (c.kind === "start") await startWorkoutFn({ data: c.data })
+      if (c.kind === "swap") await swapWorkoutExerciseFn({ data: c.data })
       if (c.kind === "set")
         setLogId = (await logSetFn({ data: c.data })).setLogId
       if (c.kind === "complete") await completeSessionFn({ data: c.data })
@@ -102,6 +111,24 @@ async function flushOutbox(useLease: boolean) {
               tx.objectStore("sets").put(
                 { ...row, setLogId: setLogId!, acknowledged: true },
                 entry.key
+              )
+          }
+          if (c.kind === "swap") {
+            const pending = await idbRequest(
+              tx.objectStore("outbox").getKey(entry.key)
+            )
+            if (pending === undefined) return
+            const runs = tx.objectStore("runs")
+            const row = (await idbRequest(runs.get(c.data.workoutLogId))) as
+              | LocalRun
+              | undefined
+            if (row?.pendingSwaps)
+              runs.put(
+                {
+                  ...row,
+                  pendingSwaps: row.pendingSwaps - 1,
+                },
+                c.data.workoutLogId
               )
           }
           if (c.kind === "feedback") {

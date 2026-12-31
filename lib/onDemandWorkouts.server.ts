@@ -15,6 +15,7 @@ import {
   setLog,
   userProfile,
   workoutLog,
+  workoutExerciseSwap,
 } from "./schema"
 import type {
   OnDemandWorkoutLibraryPage,
@@ -30,6 +31,9 @@ import {
 import type {
   OnDemandWorkoutRunSnapshot,
   SessionRun,
+  SessionExercise,
+  WorkoutSwapOptions,
+  ExerciseInfo,
 } from "../src/types/session"
 import {
   workoutBlockSchema,
@@ -37,6 +41,9 @@ import {
 } from "../src/types/workout-blocks"
 import { onDemandWorkoutLoadEstimates } from "../data/on-demand-workout-load-estimates"
 import { suggestLoad } from "./loadSuggestions"
+import type { LoadHistory } from "./loadSuggestions"
+import { applyWorkoutSwap } from "./workoutSwaps"
+import { prescriptionId } from "../src/types/session"
 import { workoutHistory } from "./workoutHistory.server"
 import { estimateOnDemandWorkoutDuration } from "./onDemandWorkoutDuration"
 import { isDemandingLift } from "./onDemandWorkoutProgramming"
@@ -51,6 +58,202 @@ import { validateWorkoutTimestamp } from "./workoutValidation"
 import type { z } from "zod"
 
 export type WorkoutDatabase = BetterSQLite3Database<typeof schema>
+
+function revisionSwapCatalog(
+  database: WorkoutDatabase,
+  revision: typeof onDemandWorkoutRevision.$inferSelect,
+  generationRequestId: string,
+  request: typeof onDemandWorkoutGenerationRequest.$inferSelect | undefined
+) {
+  const constraints = constraintsSchema.parse(revision.constraints)
+  const selectionInput = {
+    ...request?.input,
+    requestId: generationRequestId,
+    prompt: revision.prompt,
+    soreness: constraints.soreness ?? undefined,
+  }
+  const requiredEquipment = resolveRequiredEquipment(
+    selectionInput,
+    constraints.equipment
+  )
+  const eligibleCatalog = eligibleSelection(
+    selectionInput,
+    database
+      .select()
+      .from(exercise)
+      .all()
+      .filter(
+        (e) =>
+          onDemandWorkoutLoadEstimates[e.name] !== undefined &&
+          hasExerciseEquipment(e.equipment, constraints.equipment) &&
+          usesRequiredEquipment(requiredEquipment, e)
+      )
+  )
+  const excludedIds = new Set(
+    namedExerciseRequests(selectionInput, eligibleCatalog)
+      .filter((entry) => entry.excluded)
+      .map((entry) => entry.exercise.id)
+  )
+  return eligibleCatalog.filter((entry) => !excludedIds.has(entry.id))
+}
+
+function rankSwapAlternatives(
+  exercises: SessionExercise[],
+  catalog: ExerciseInfo[],
+  blocks: WorkoutBlock[] | undefined,
+  forActiveRun = false
+): Record<string, ExerciseInfo[]> {
+  return Object.fromEntries(
+    exercises.map(({ prescription, exercise: original }) => {
+      const block = blocks?.find((entry) =>
+        entry.exerciseIds.includes(original.id)
+      )
+      const pairedWithHeavyLift =
+        block &&
+        block.format !== "straight" &&
+        exercises.some(
+          ({ exercise }) =>
+            exercise.id !== original.id &&
+            block.exerciseIds.includes(exercise.id) &&
+            isDemandingLift(exercise)
+        )
+      const measurement =
+        prescription.target?.kind === "duration" ? "duration" : "reps"
+      return [
+        prescriptionId(prescription.ref),
+        catalog
+          .filter(
+            (candidate) =>
+              !exercises.some(({ exercise }) => exercise.id === candidate.id) &&
+              (candidate.measurement ?? "reps") === measurement &&
+              (!forActiveRun ||
+                measurement !== "duration" ||
+                Boolean(candidate.unilateral) ===
+                  Boolean(original.unilateral)) &&
+              (!forActiveRun ||
+                block !== undefined ||
+                original.movement === candidate.movement) &&
+              (!block ||
+                (block.purpose === "primary"
+                  ? candidate.movement === original.movement
+                  : (candidate.movement === "isolation") ===
+                    (original.movement === "isolation"))) &&
+              (!isDemandingLift(candidate) ||
+                (!pairedWithHeavyLift &&
+                  (!forActiveRun ||
+                    !block ||
+                    block.format === "straight" ||
+                    isDemandingLift(original)))) &&
+              ((!block &&
+                candidate.movement === original.movement &&
+                (!forActiveRun || original.movement !== "isolation")) ||
+                candidate.primaryMuscles.some((muscle) =>
+                  original.primaryMuscles.includes(muscle)
+                ))
+          )
+          .sort(
+            (a, b) =>
+              Number(b.movement === original.movement) -
+                Number(a.movement === original.movement) ||
+              a.name.localeCompare(b.name)
+          )
+          .slice(0, 5),
+      ]
+    })
+  )
+}
+
+function buildSwapOptions(
+  exercises: SessionExercise[],
+  alternatives: Record<string, ExerciseInfo[]>,
+  loadHistory: Map<string, LoadHistory>,
+  units: SessionRun["units"]
+): WorkoutSwapOptions {
+  return Object.fromEntries(
+    exercises.map((original) => {
+      const id = prescriptionId(original.prescription.ref)
+      const options = (alternatives[id] ?? []).map(
+        (exercise): SessionExercise => {
+          const { prescription } = original
+          const timed = prescription.target?.kind === "duration"
+          const bodyweight =
+            timed || exercise.equipment.every((item) => item === "bodyweight")
+          const history = bodyweight ? null : loadHistory.get(exercise.id)
+          const load = suggestLoad({
+            baselineKg: bodyweight
+              ? 0
+              : onDemandWorkoutLoadEstimates[exercise.name],
+            history,
+            repRange: prescription.repRange,
+            rirTarget: prescription.rirTarget,
+            units,
+          })
+          const sideCue = exercise.unilateral ? " Complete both sides." : ""
+          const weightCue =
+            !timed && exercise.equipment.includes("dumbbell")
+              ? " Enter the weight of one dumbbell."
+              : ""
+          return {
+            exercise,
+            prescription: {
+              ...prescription,
+              ...load,
+              coachNote:
+                (timed
+                  ? "Hold a steady position and breathe throughout."
+                  : "Use controlled repetitions and stop at the prescribed RIR.") +
+                sideCue +
+                weightCue,
+            },
+            priorPerformance: history
+              ? { ...history.sets[0], date: history.completedAt }
+              : null,
+          }
+        }
+      )
+      return [id, [original, ...options]]
+    })
+  )
+}
+
+function hydrateWorkoutSwaps(
+  database: WorkoutDatabase,
+  run: SessionRun,
+  catalog: ExerciseInfo[],
+  history: Map<string, LoadHistory>
+): SessionRun {
+  const ranked = rankSwapAlternatives(run.exercises, catalog, run.blocks, true)
+  const withOptions = {
+    ...run,
+    swapOptions: run.completedAt
+      ? undefined
+      : buildSwapOptions(run.exercises, ranked, history, run.units),
+  }
+  const swaps = database
+    .select({ swap: workoutExerciseSwap, exercise })
+    .from(workoutExerciseSwap)
+    .innerJoin(exercise, eq(workoutExerciseSwap.exerciseId, exercise.id))
+    .where(eq(workoutExerciseSwap.workoutLogId, run.workoutLogId))
+    .all()
+  return swaps.reduce<SessionRun>((effective, { swap, exercise }) => {
+    const entry = run.exercises.find(
+      ({ prescription }) =>
+        prescriptionId(prescription.ref) === swap.prescriptionId
+    )
+    if (!entry) return effective
+    const prior =
+      entry.prescription.target?.kind === "duration"
+        ? null
+        : history.get(exercise.id)
+    return applyWorkoutSwap(effective, entry.prescription.ref, {
+      exercise,
+      prescription: { ...entry.prescription, ...swap.details },
+      priorPerformance: prior
+        ? { ...prior.sets[0], date: prior.completedAt }
+        : null,
+    })
+  }, withOptions)
+}
 
 export function getOnDemandWorkoutOperation(
   database: WorkoutDatabase,
@@ -101,35 +304,12 @@ export function getOnDemandWorkoutOperation(
     .where(eq(onDemandWorkoutExercise.onDemandWorkoutRevisionId, revision.id))
     .orderBy(onDemandWorkoutExercise.orderIndex)
     .all()
-  const selectionInput = {
-    ...request?.input,
-    requestId: definition.generationRequestId,
-    prompt: revision.prompt,
-    soreness: constraints.soreness ?? undefined,
-  }
-  const requiredEquipment = resolveRequiredEquipment(
-    selectionInput,
-    constraints.equipment
+  const catalog = revisionSwapCatalog(
+    database,
+    revision,
+    definition.generationRequestId,
+    request
   )
-  const eligibleCatalog = eligibleSelection(
-    selectionInput,
-    database
-      .select()
-      .from(exercise)
-      .all()
-      .filter(
-        (e) =>
-          onDemandWorkoutLoadEstimates[e.name] !== undefined &&
-          hasExerciseEquipment(e.equipment, constraints.equipment) &&
-          usesRequiredEquipment(requiredEquipment, e)
-      )
-  )
-  const excludedIds = new Set(
-    namedExerciseRequests(selectionInput, eligibleCatalog)
-      .filter((entry) => entry.excluded)
-      .map((entry) => entry.exercise.id)
-  )
-  const catalog = eligibleCatalog.filter((entry) => !excludedIds.has(entry.id))
   const exercises = rows.map(({ prescription: p, exercise: ex }) => {
     const prior =
       p.target?.kind === "duration" ? null : history.latest.get(ex.id)
@@ -163,46 +343,21 @@ export function getOnDemandWorkoutOperation(
         : null,
     }
   })
-  const alternatives = Object.fromEntries(
-    rows.map(({ prescription: p, exercise: ex }) => {
-      const block = revision.blocks?.find((entry) =>
-        entry.exerciseIds.includes(ex.id)
-      )
-      const pairedWithHeavyLift =
-        block &&
-        block.format !== "straight" &&
-        rows.some(
-          ({ exercise }) =>
-            exercise.id !== ex.id &&
-            block.exerciseIds.includes(exercise.id) &&
-            isDemandingLift(exercise)
-        )
-      return [
-        p.id,
-        catalog
-          .filter(
-            (e) =>
-              !rows.some((row) => row.exercise.id === e.id) &&
-              e.measurement ===
-                (p.target?.kind === "duration" ? "duration" : "reps") &&
-              (!block ||
-                (block.purpose === "primary"
-                  ? e.movement === ex.movement
-                  : (e.movement === "isolation") ===
-                    (ex.movement === "isolation"))) &&
-              (!pairedWithHeavyLift || !isDemandingLift(e)) &&
-              ((!block && e.movement === ex.movement) ||
-                e.primaryMuscles.some((m) => ex.primaryMuscles.includes(m)))
-          )
-          .sort(
-            (a, b) =>
-              Number(b.movement === ex.movement) -
-                Number(a.movement === ex.movement) ||
-              a.name.localeCompare(b.name)
-          )
-          .slice(0, 5),
-      ]
-    })
+  const alternatives = rankSwapAlternatives(
+    exercises,
+    catalog,
+    revision.blocks ?? undefined
+  )
+  const swapOptions = buildSwapOptions(
+    exercises,
+    rankSwapAlternatives(
+      exercises,
+      catalog,
+      revision.blocks ?? undefined,
+      true
+    ),
+    history.latest,
+    units
   )
   const snapshot = snapshotSchema.parse({
     ...(revision.blocks
@@ -242,6 +397,7 @@ export function getOnDemandWorkoutOperation(
     units,
     exercises,
     alternatives,
+    swapOptions,
     snapshot,
     ...(snapshot.version === 2 && { blocks: snapshot.blocks }),
   }
@@ -616,7 +772,7 @@ export function getWorkoutRunOperation(
       .where(eq(onDemandWorkoutExercise.onDemandWorkoutRevisionId, revision.id))
       .orderBy(onDemandWorkoutExercise.orderIndex)
       .all()
-    return {
+    const run: SessionRun = {
       workoutLogId: id,
       source: {
         kind: "on_demand_workout",
@@ -630,6 +786,7 @@ export function getWorkoutRunOperation(
       completedAt: log.completedAt,
       persistedSets,
       snapshot,
+      swapTimeLimitSeconds: revision.constraints.timeMinutes * 60,
       ...(snapshot.version === 2 && {
         blocks: snapshot.blocks,
         effort: snapshot.effort,
@@ -658,6 +815,33 @@ export function getWorkoutRunOperation(
         }
       }),
     }
+    const definition = database
+      .select()
+      .from(onDemandWorkout)
+      .where(eq(onDemandWorkout.id, revision.onDemandWorkoutId))
+      .get()
+    const request =
+      definition &&
+      database
+        .select()
+        .from(onDemandWorkoutGenerationRequest)
+        .where(
+          eq(
+            onDemandWorkoutGenerationRequest.id,
+            definition.generationRequestId
+          )
+        )
+        .get()
+    const catalog =
+      definition && !run.completedAt
+        ? revisionSwapCatalog(
+            database,
+            revision,
+            definition.generationRequestId,
+            request
+          )
+        : []
+    return hydrateWorkoutSwaps(database, run, catalog, history.latest)
   }
   if (!log.sessionTemplateId) throw new Error("Invalid workout source.")
   const template = database
@@ -677,7 +861,7 @@ export function getWorkoutRunOperation(
     .where(eq(plannedExercise.sessionTemplateId, template.id))
     .orderBy(plannedExercise.orderIndex)
     .all()
-  return {
+  const run: SessionRun = {
     workoutLogId: id,
     source: {
       kind: "planned",
@@ -704,6 +888,19 @@ export function getWorkoutRunOperation(
       }
     }),
   }
+  const catalog = run.completedAt
+    ? []
+    : database
+        .select()
+        .from(exercise)
+        .all()
+        .filter(
+          (candidate) =>
+            !candidate.onDemandOnly &&
+            onDemandWorkoutLoadEstimates[candidate.name] !== undefined &&
+            hasExerciseEquipment(candidate.equipment, profile?.equipment ?? [])
+        )
+  return hydrateWorkoutSwaps(database, run, catalog, history.latest)
 }
 
 export function startWorkoutOperation(

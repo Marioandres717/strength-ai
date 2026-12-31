@@ -44,6 +44,7 @@ export const onDemandWorkoutLoadEstimates: Record<string, number> = {
   "Lateral Raise": 2.5,
   "Leg Extension": 5,
   "Calf Raise (Standing)": 0,
+  "Dumbbell Standing Calf Raise": 5,
   "Cable Fly": 5,
   "Reverse Fly": 2.5,
   "Reverse Crunch": 0,

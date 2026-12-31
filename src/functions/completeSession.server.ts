@@ -9,6 +9,7 @@ import {
   sessionTemplate,
   setLog,
   workoutLog,
+  workoutExerciseSwap,
 } from "../../lib/schema"
 import type * as workoutSchema from "../../lib/schema"
 import {
@@ -199,7 +200,16 @@ export function completeSessionOperation(
 
     const progressionChanges: ProgressionChange[] = []
 
+    const swapped = new Set(
+      tx
+        .select({ id: workoutExerciseSwap.prescriptionId })
+        .from(workoutExerciseSwap)
+        .where(eq(workoutExerciseSwap.workoutLogId, workout.id))
+        .all()
+        .map(({ id }) => id)
+    )
     for (const { planned, exerciseName } of prescribedExercises) {
+      if (swapped.has(planned.id)) continue
       const decision = computeProgression(
         {
           plannedExerciseId: planned.id,
