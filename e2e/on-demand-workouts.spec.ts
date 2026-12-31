@@ -24,6 +24,7 @@ import {
 } from "../lib/onDemandWorkouts.server"
 import type { OnDemandWorkoutPreview } from "../src/types/on-demand-workout"
 import { prescriptionId } from "../src/types/session"
+import { seedSwapTimeBudgetWorkout } from "../src/test/swapTimeBudget.fixture"
 
 let database: E2EDatabase, preview: OnDemandWorkoutPreview
 test.beforeEach(() => {
@@ -483,6 +484,43 @@ test("remote refresh preserves pending local sets and their outbox commands", as
       .where(eq(setLog.workoutLogId, runId))
       .all()
   ).toHaveLength(1)
+})
+
+test("an offline swap respects the saved time budget and syncs a compatible replacement", async ({
+  page,
+  context,
+}) => {
+  const { preview, frontSquat } = seedSwapTimeBudgetWorkout(database.db)
+  await page.goto(`/on-demand-workouts/${preview.id}`)
+  await expect(page.getByRole("heading", { name: preview.title })).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller))
+    )
+    .toBe(true)
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "Start workout", exact: true }).click()
+  await expect(page).toHaveURL(/\/workout\//)
+  const runId = page.url().split("/").at(-1)!
+  await page.getByRole("button", { name: "Swap exercise", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: /Dumbbell Walking Lunges/ })
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: /Dumbbell Front Squat/ }).click()
+  await expect(
+    page.getByRole("heading", { name: frontSquat.name })
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole("heading", { name: frontSquat.name })
+  ).toBeVisible()
+  await context.setOffline(false)
+  await expect(
+    page.getByText("All workouts synced.", { exact: true })
+  ).toBeVisible()
+  expect(
+    getWorkoutRunOperation(database.db, runId).exercises[0].exercise.id
+  ).toBe(frontSquat.id)
 })
 
 test("cold offline launch, durable rest/resume, completion, feedback and tombstone replay", async ({

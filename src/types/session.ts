@@ -106,6 +106,7 @@ export interface SessionRun {
   blocks?: WorkoutBlock[]
   effort?: WorkoutEffort
   swapOptions?: WorkoutSwapOptions
+  swapTimeLimitSeconds?: number
 }
 
 interface OnDemandWorkoutRunSnapshotBase {

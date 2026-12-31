@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { eq } from "drizzle-orm"
 import { createWorkoutTestDb } from "../src/test/workoutDb"
+import { seedSwapTimeBudgetWorkout } from "../src/test/swapTimeBudget.fixture"
+import { swapWorkoutExerciseOperation } from "../src/functions/swapWorkoutExercise.server"
+import { getWorkoutSwapOptions } from "./workoutSwaps"
+import { prescriptionId } from "../src/types/session"
 import { completeSessionOperation } from "../src/functions/completeSession.server"
 import { getFeedbackDataOperation } from "../src/functions/getFeedbackData"
 import { logSetOperation } from "../src/functions/logSet.server"
@@ -201,6 +205,96 @@ function startInput(
 }
 
 describe("structured on-demand persistence", () => {
+  it("filters and rejects a swap that exceeds the saved time budget", () => {
+    const { preview, squat, walkingLunges, frontSquat } =
+      seedSwapTimeBudgetWorkout(context.db)
+    const run = startWorkoutOperation(context.db, startInput(preview))
+    const ref = run.exercises[0].prescription.ref
+    const options = getWorkoutSwapOptions(run, ref).map(
+      ({ exercise }) => exercise.id
+    )
+    expect(preview.estimatedDurationSeconds).toBe(582)
+    expect(
+      run.swapOptions?.[prescriptionId(ref)].map(({ exercise }) => exercise.id)
+    ).toContain(walkingLunges.id)
+    expect(options).not.toContain(walkingLunges.id)
+    expect(options).toContain(frontSquat.id)
+    const input = {
+      workoutLogId: run.workoutLogId,
+      prescriptionRef: ref,
+      expectedExerciseId: squat.id,
+    }
+    expect(() =>
+      swapWorkoutExerciseOperation(context.db, {
+        ...input,
+        replacementExerciseId: walkingLunges.id,
+      })
+    ).toThrow(/unavailable/)
+    expect(
+      getWorkoutRunOperation(context.db, run.workoutLogId).exercises[0].exercise
+        .id
+    ).toBe(squat.id)
+    swapWorkoutExerciseOperation(context.db, {
+      ...input,
+      replacementExerciseId: frontSquat.id,
+    })
+    expect(
+      getWorkoutRunOperation(context.db, run.workoutLogId).exercises[0].exercise
+        .id
+    ).toBe(frontSquat.id)
+  })
+
+  it("keeps the historical time calculation for legacy flat runs", () => {
+    const { preview, squat, walkingLunges } = seedSwapTimeBudgetWorkout(
+      context.db,
+      "flat"
+    )
+    const run = startWorkoutOperation(context.db, startInput(preview))
+    const ref = run.exercises[0].prescription.ref
+    expect(
+      getWorkoutSwapOptions(run, ref).map(({ exercise }) => exercise.id)
+    ).toContain(walkingLunges.id)
+    swapWorkoutExerciseOperation(context.db, {
+      workoutLogId: run.workoutLogId,
+      prescriptionRef: ref,
+      expectedExerciseId: squat.id,
+      replacementExerciseId: walkingLunges.id,
+    })
+    expect(
+      getWorkoutRunOperation(context.db, run.workoutLogId).exercises[0].exercise
+        .id
+    ).toBe(walkingLunges.id)
+  })
+
+  it("checks the effective workout after an earlier swap", () => {
+    const { preview, squat, frontSquat, walkingLunges, reverseLunge } =
+      seedSwapTimeBudgetWorkout(context.db, "two-exercises")
+    const run = startWorkoutOperation(context.db, startInput(preview))
+    const [first, second] = run.exercises.map(
+      ({ prescription }) => prescription.ref
+    )
+    const optionIds = (current: typeof run) =>
+      getWorkoutSwapOptions(current, second).map(({ exercise }) => exercise.id)
+    expect(optionIds(run)).toContain(reverseLunge.id)
+    swapWorkoutExerciseOperation(context.db, {
+      workoutLogId: run.workoutLogId,
+      prescriptionRef: first,
+      expectedExerciseId: squat.id,
+      replacementExerciseId: walkingLunges.id,
+    })
+    expect(
+      optionIds(getWorkoutRunOperation(context.db, run.workoutLogId))
+    ).not.toContain(reverseLunge.id)
+    expect(() =>
+      swapWorkoutExerciseOperation(context.db, {
+        workoutLogId: run.workoutLogId,
+        prescriptionRef: second,
+        expectedExerciseId: frontSquat.id,
+        replacementExerciseId: reverseLunge.id,
+      })
+    ).toThrow(/unavailable/)
+  })
+
   it("accepts cached v2 snapshots without sidedness and rejects conflicting flags", () => {
     const { preview } = structuredWorkout()
     const { snapshot } = preview

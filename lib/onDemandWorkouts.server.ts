@@ -786,6 +786,7 @@ export function getWorkoutRunOperation(
       completedAt: log.completedAt,
       persistedSets,
       snapshot,
+      swapTimeLimitSeconds: revision.constraints.timeMinutes * 60,
       ...(snapshot.version === 2 && {
         blocks: snapshot.blocks,
         effort: snapshot.effort,

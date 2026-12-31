@@ -423,6 +423,7 @@ export async function startLocalWorkout(
           : undefined),
       snapshot: preview.snapshot,
       blocks: preview.blocks,
+      swapTimeLimitSeconds: preview.constraints.timeMinutes * 60,
       effort: preview.constraints.effort,
     },
     completedAt: null,

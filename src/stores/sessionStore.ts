@@ -48,6 +48,7 @@ interface SessionState {
   exercises: SessionExercise[]
   blocks: SessionRun["blocks"]
   swapOptions: WorkoutSwapOptions | undefined
+  swapTimeLimitSeconds: number | undefined
   sequence: WorkoutStep[]
   currentStepIndex: number
   initialHoldTimer: SavedHoldTimer | null
@@ -235,6 +236,7 @@ const EMPTY_STATE = {
   exercises: [] as SessionExercise[],
   blocks: undefined,
   swapOptions: undefined,
+  swapTimeLimitSeconds: undefined,
   sequence: [] as WorkoutStep[],
   currentStepIndex: 0,
   initialHoldTimer: null as SavedHoldTimer | null,
@@ -303,6 +305,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         payload.blocks ??
         (payload.snapshot?.version === 2 ? payload.snapshot.blocks : undefined),
       swapOptions: payload.swapOptions,
+      swapTimeLimitSeconds: payload.swapTimeLimitSeconds,
       sequence,
       currentStepIndex: index,
       initialHoldTimer: payload.holdTimer ?? null,

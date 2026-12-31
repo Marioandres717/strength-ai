@@ -81,7 +81,10 @@ export function SessionPage({
     reset,
     phase,
     exercises,
+    source,
+    blocks,
     swapOptions,
+    swapTimeLimitSeconds,
     sequence,
     currentStepIndex,
     initialHoldTimer,
@@ -302,7 +305,10 @@ export function SessionPage({
       )
     )
       return []
-    return getWorkoutSwapOptions({ exercises, swapOptions }, ref)
+    return getWorkoutSwapOptions(
+      { source, exercises, blocks, swapOptions, swapTimeLimitSeconds },
+      ref
+    )
   }
 
   const swapExercise =
