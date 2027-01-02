@@ -1,3 +1,4 @@
+import { isBand } from "../../../lib/onDemandEquipment"
 import { prescriptionId, setKey } from "../../types/session"
 import type {
   PrescriptionRef,
@@ -226,7 +227,7 @@ export function SessionPage({
     setCompletionError(null)
 
     void commitSet({
-      weightKg: inputWeight,
+      weightKg: isBand(currentExercise.exercise.equipment) ? 0 : inputWeight,
       reps: inputReps,
       rirActual: inputRir,
       onPersist: persistSet,

@@ -68,6 +68,30 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const SupersetStart: Story = {}
+export const BandResistance: Story = {
+  args: {
+    exercises: structuredRun.exercises.map((entry) =>
+      entry.exercise.id === "pushups"
+        ? {
+            ...entry,
+            exercise: {
+              ...entry.exercise,
+              name: "Band Overhead Press",
+              equipment: ["resistance band"],
+              primaryMuscles: ["front delts", "triceps"],
+            },
+            prescription: {
+              ...entry.prescription,
+              loadKg: 0,
+              loadBasis: "bodyweight",
+              coachNote:
+                "Choose band tension that leaves the target reps in reserve.",
+            },
+          }
+        : entry
+    ),
+  },
+}
 export const SupersetEnd: Story = { args: stepExample("fly", 2) }
 export const CircuitStation: Story = { args: stepExample("crunch", 2) }
 export const PairedFinisher: Story = { args: stepExample("cable-curl", 3) }

@@ -1,3 +1,4 @@
+import { equipmentCue, hasNoExternalLoad } from "./onDemandEquipment"
 import { randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import { and, desc, eq, isNull, or, lt } from "drizzle-orm"
@@ -176,11 +177,10 @@ function buildSwapOptions(
         (exercise): SessionExercise => {
           const { prescription } = original
           const timed = prescription.target?.kind === "duration"
-          const bodyweight =
-            timed || exercise.equipment.every((item) => item === "bodyweight")
-          const history = bodyweight ? null : loadHistory.get(exercise.id)
+          const unloaded = timed || hasNoExternalLoad(exercise.equipment)
+          const history = unloaded ? null : loadHistory.get(exercise.id)
           const load = suggestLoad({
-            baselineKg: bodyweight
+            baselineKg: unloaded
               ? 0
               : onDemandWorkoutLoadEstimates[exercise.name],
             history,
@@ -189,10 +189,7 @@ function buildSwapOptions(
             units,
           })
           const sideCue = exercise.unilateral ? " Complete both sides." : ""
-          const weightCue =
-            !timed && exercise.equipment.includes("dumbbell")
-              ? " Enter the weight of one dumbbell."
-              : ""
+          const weightCue = timed ? "" : equipmentCue(exercise.equipment)
           return {
             exercise,
             prescription: {
@@ -203,7 +200,7 @@ function buildSwapOptions(
                   ? "Hold a steady position and breathe throughout."
                   : "Use controlled repetitions and stop at the prescribed RIR.") +
                 sideCue +
-                weightCue,
+                (weightCue ? " " + weightCue : ""),
             },
             priorPerformance: history
               ? { ...history.sets[0], date: history.completedAt }
@@ -313,12 +310,11 @@ export function getOnDemandWorkoutOperation(
   const exercises = rows.map(({ prescription: p, exercise: ex }) => {
     const prior =
       p.target?.kind === "duration" ? null : history.latest.get(ex.id)
-    const bodyweight =
-      p.target?.kind === "duration" ||
-      ex.equipment.every((item) => item === "bodyweight")
-    const loadHistory = bodyweight ? null : prior
+    const unloaded =
+      p.target?.kind === "duration" || hasNoExternalLoad(ex.equipment)
+    const loadHistory = unloaded ? null : prior
     const suggestion = suggestLoad({
-      baselineKg: bodyweight
+      baselineKg: unloaded
         ? 0
         : (onDemandWorkoutLoadEstimates[ex.name] ?? p.loadKg),
       repRange: p.repRange,
@@ -618,17 +614,16 @@ export function editOnDemandWorkoutOperation(
         throw new Error("Replacement does not meet this workout's constraints.")
       replacementId = replacement.id
       const timed = target.target?.kind === "duration"
-      const bodyweight =
-        timed || replacement.equipment.every((item) => item === "bodyweight")
+      const unloaded = timed || hasNoExternalLoad(replacement.equipment)
       const history = workoutHistory(database)
       const load = suggestLoad({
-        baselineKg: bodyweight
+        baselineKg: unloaded
           ? 0
           : onDemandWorkoutLoadEstimates[replacement.name],
         repRange: target.repRange,
         rirTarget: target.rirTarget,
         units: preview.units,
-        history: bodyweight ? null : history.latest.get(replacement.id),
+        history: unloaded ? null : history.latest.get(replacement.id),
       })
       next = next.map((r) =>
         r.id === target.id
@@ -641,7 +636,7 @@ export function editOnDemandWorkoutOperation(
                 : null,
               coachNote: timed
                 ? `Hold a steady position and keep breathing throughout the hold.${replacement.unilateral ? " Complete both sides." : ""}`
-                : `Use controlled repetitions and stop at the prescribed RIR.${replacement.unilateral ? " Complete both sides." : ""}${replacement.equipment.includes("dumbbell") ? " Enter the weight of one dumbbell." : ""}`,
+                : `Use controlled repetitions and stop at the prescribed RIR.${replacement.unilateral ? " Complete both sides." : ""} ${equipmentCue(replacement.equipment)}`.trim(),
             }
           : r
       )

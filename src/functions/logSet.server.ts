@@ -1,3 +1,4 @@
+import { isBand } from "../../lib/onDemandEquipment"
 import { prescriptionId } from "../types/session"
 import type { PrescriptionRef } from "../types/session"
 import { MAX_HOLD_DURATION_SECONDS } from "../types/workout-blocks"
@@ -6,6 +7,7 @@ import { randomUUID } from "node:crypto"
 import { and, eq } from "drizzle-orm"
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import {
+  exercise,
   onDemandWorkoutExercise,
   plannedExercise,
   setLog,
@@ -116,6 +118,15 @@ export function logSetOperation(
       )
         throw new Error("Exercise does not belong to this workout revision.")
       checkExercise(prescription.exerciseId)
+      if (input.weightKg !== 0) {
+        const equipment = tx
+          .select({ items: exercise.equipment })
+          .from(exercise)
+          .where(eq(exercise.id, swap?.exerciseId ?? prescription.exerciseId))
+          .get()
+        if (equipment && isBand(equipment.items))
+          throw new Error("Log band exercises with reps and effort only.")
+      }
       if (
         !Number.isInteger(input.setNumber) ||
         input.setNumber < 1 ||

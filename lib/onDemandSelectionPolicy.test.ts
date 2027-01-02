@@ -52,6 +52,19 @@ describe("exercise selection policy", () => {
       selectionRequirements(input("core", "legs are not sore")).sore
     ).toEqual([])
   })
+  it("distinguishes kickback names from glute focus and soreness", () => {
+    expect(
+      selectionRequirements(input("Cable Upright Row, Cable Glute Kickback"))
+        .focus
+    ).toEqual([])
+    expect(
+      selectionRequirements(input("Glutes with cable glute kickbacks")).focus
+    ).toEqual(["glutes"])
+    expect(
+      selectionRequirements(input("Full body", "sore glutes")).sore
+    ).toEqual(["glutes"])
+  })
+
   it("requires direct coverage and a majority of sets", () => {
     expect(
       validateSelection(input("core workout"), library, [

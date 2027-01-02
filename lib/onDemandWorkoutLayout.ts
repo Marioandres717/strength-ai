@@ -29,12 +29,146 @@ import {
 type Group = ReturnType<typeof selectionRequirements>["focus"][number]
 const direct = (group: Group) => (e: ExerciseInfo) => matches(e, group, true)
 
+// When the athlete names the lifts and sets for a straight block, keep the
+// numbers and exercise IDs together. Ollama still supplies the workout cues.
+export function namedStraightLayout(
+  input: GenerateOnDemandWorkoutInput,
+  context: OnDemandWorkoutGenerationContext
+) {
+  if (
+    !context.constraints.effort ||
+    input.tweak ||
+    !/\bstraight (?:sets|block)\b/i.test(input.prompt) ||
+    /\b(?:no|avoid|without) straight\b/i.test(input.prompt)
+  )
+    return
+  const policy = workoutProgrammingPolicy(input, context)
+  const sets = policy.setsPerExercise
+  if (!sets || sets > 10 || Object.values(policy.formats).includes("requested"))
+    return
+
+  const reps = /\b(\d+)\s*[-–]\s*(\d+)\s+reps?\b/i.exec(input.prompt)
+  const rest = /\b(\d+)\s*(?:s|seconds?)\s+rest\b/i.exec(input.prompt)
+  const rir = /\b(\d+)\s+rir\b/i.exec(input.prompt)
+  // Leave unsupported targets (e.g. timed rests in minutes) to the full schema.
+  if (
+    (!reps && /\breps?\b/i.test(input.prompt)) ||
+    (!rest && /\b(?:rest|recovery)\b/i.test(input.prompt)) ||
+    (!rir && /\b(?:rir|rpe)\b/i.test(input.prompt))
+  )
+    return
+  const heavy = policy.demanding && !policy.lowEnergy
+  const max = reps
+    ? Number(reps[2])
+    : context.constraints.focus === "strength"
+      ? 6
+      : heavy
+        ? 8
+        : 10
+  const min = reps ? Number(reps[1]) : max - 2
+  const restSeconds = rest
+    ? Number(rest[1])
+    : Math.max(policy.primaryRecoverySeconds, heavy ? 120 : 90)
+  const rirTarget = rir ? Number(rir[1]) : policy.minimumRir
+  if (
+    min < 1 ||
+    max < min ||
+    max > 100 ||
+    restSeconds < 30 ||
+    restSeconds > 600 ||
+    rirTarget > 5
+  )
+    return
+
+  // Only use the fixed layout for a complete list, never a partial match
+  // (for example an unknown exercise, alternatives or per-lift overrides).
+  const list = input.prompt
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .split(/[.!?:]\s*/)
+    .at(-1)
+  if (!list) return
+  const catalog = new Map(
+    eligibleSelection(input, context.library).map((e) => [
+      e.name.toLowerCase(),
+      e,
+    ])
+  )
+  const names = list.toLowerCase().split(/\s*(?:,\s*(?:and\s+)?|\band\b)\s*/)
+  const entries: ExerciseInfo[] = []
+  for (const name of names) {
+    const entry = catalog.get(name)
+    if (
+      !entry ||
+      entry.measurement === "duration" ||
+      !context.baselines[entry.id]
+    )
+      return
+    entries.push(entry)
+  }
+  if (
+    entries.length > 12 ||
+    entries.length * sets > 40 ||
+    new Set(names).size !== names.length
+  )
+    return
+  entries.sort(
+    (a, b) =>
+      Number(a.movement === "isolation") - Number(b.movement === "isolation")
+  )
+  const blocks: WorkoutBlock[] = [
+    {
+      id: "A",
+      orderIndex: 0,
+      title: "Straight sets",
+      purpose: "primary",
+      format: "straight",
+      exerciseIds: entries.map((e) => e.id),
+      rounds: 1,
+      transitionSeconds: 60,
+      recoverySeconds: 0,
+    },
+  ]
+  const prescriptions = entries.map(({ id }) => ({
+    exerciseId: id,
+    sets,
+    repRange: `${min}-${max}`,
+    target: { kind: "reps" as const, min, max },
+    rirTarget,
+    restSeconds,
+    loadKg: context.baselines[id].loadKg,
+  }))
+  if (
+    validateSelection(input, context.library, prescriptions, context).length ||
+    validateWorkoutProgramming(input, context, prescriptions, blocks).length
+  )
+    return
+  const duration = generationWorkoutDuration(prescriptions, blocks, context)
+  if (duration > context.constraints.timeMinutes * 60 && (!reps || !rest))
+    return
+  return {
+    fixed: true,
+    blocks,
+    duration,
+    slots: prescriptions.map((prescription, index) => ({
+      key: "exercise" + (index + 1),
+      choices: [entries[index]],
+      prescription,
+    })),
+  }
+}
+
 // Reserve coverage first. Optional stations can be dropped from the tail
 // without exchanging a requested movement for an unrelated one.
 export function planLocalLayout(
   input: GenerateOnDemandWorkoutInput,
   context: OnDemandWorkoutGenerationContext
 ) {
+  const fixed = namedStraightLayout(input, context)
+  if (fixed)
+    return fixed.duration <= context.constraints.timeMinutes * 60
+      ? fixed
+      : undefined
   const policy = workoutProgrammingPolicy(input, context)
   const { focus, timeMinutes } = context.constraints
   const { demanding, compact, lowEnergy, lowerBody, effort, formats } = policy
@@ -199,6 +333,11 @@ export function planLocalLayout(
     while (pair && remaining.length >= 2) {
       const first = remaining.shift()
       if (!first) break
+      // A mixed pair would repeat the compound after the first isolation round.
+      if (isCompound(first) && !remaining.some(isCompound)) {
+        block([first], "accessory", "straight", "Supporting lift")
+        continue
+      }
       const partner = remaining.findIndex(
         (e) =>
           isCompound(e) === isCompound(first) &&
@@ -216,7 +355,9 @@ export function planLocalLayout(
         finish ? "Paired finisher" : "Accessory superset"
       )
     }
-    block(remaining, "accessory", "straight", "Supporting work")
+    if (policy.finishWhenFeasible && !closing.length && remaining.length === 1)
+      block(remaining, "finisher", "straight", "Closing challenge")
+    else block(remaining, "accessory", "straight", "Supporting work")
     if (closing.length >= 3)
       block(closing, "accessory", "circuit", "Core circuit")
     else block(closing, "finisher", "straight", "Closing challenge")
@@ -289,5 +430,5 @@ export function planLocalLayout(
     }
     return { key: "exercise" + (index + 1), choices, prescription: p }
   })
-  return { slots, blocks: plan.blocks, duration: plan.duration }
+  return { fixed: false, slots, blocks: plan.blocks, duration: plan.duration }
 }

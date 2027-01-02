@@ -1,6 +1,9 @@
 import { useId, useState } from "react"
 import {
   Building2,
+  BicepsFlexed,
+  PersonStanding,
+  Weight,
   Check,
   ChevronDown,
   DoorOpen,
@@ -17,6 +20,23 @@ const equipmentKeys = [
   .filter((key) => key !== "bodyweight")
   .sort()
 
+const freeWeights = ["barbell", "dumbbell", "kettlebell", "trap bar", "ez bar"]
+const groups = [
+  {
+    label: "Free weights",
+    items: equipmentKeys.filter((key) => freeWeights.includes(key)),
+  },
+  {
+    label: "Machines",
+    items: equipmentKeys.filter((key) => key.endsWith(" machine")),
+  },
+  {
+    label: "Accessories",
+    items: equipmentKeys.filter(
+      (key) => !freeWeights.includes(key) && !key.endsWith(" machine")
+    ),
+  },
+]
 const presets = [
   {
     label: "Full Gym",
@@ -35,6 +55,24 @@ const presets = [
     description: "Pull-up bar + bodyweight",
     keys: ["pull-up bar"],
     icon: DoorOpen,
+  },
+  {
+    label: "Kettlebells",
+    description: "Single bell",
+    keys: ["kettlebell"],
+    icon: Weight,
+  },
+  {
+    label: "Resistance bands",
+    description: "Adjust tension",
+    keys: ["resistance band"],
+    icon: BicepsFlexed,
+  },
+  {
+    label: "Bodyweight",
+    description: "No equipment",
+    keys: [],
+    icon: PersonStanding,
   },
 ]
 
@@ -74,7 +112,7 @@ export function WorkoutEquipmentSelector({
       <div
         role="group"
         aria-label="Equipment presets"
-        className="grid grid-cols-3 gap-2"
+        className="grid grid-cols-2 gap-2 min-[375px]:grid-cols-3"
       >
         {presets.map(({ label, description, keys, icon: Icon }) => (
           <Button
@@ -103,36 +141,51 @@ export function WorkoutEquipmentSelector({
         className="border-edge-strong border-t pt-2"
       >
         {expanded && (
-          <div className="flex flex-wrap gap-1.5">
-            {equipmentKeys.map((key) => {
-              const checked = selected.includes(key)
-              const Icon = checked ? Check : Plus
-              return (
-                <label
-                  key={key}
-                  className="generator-choice min-h-11 gap-1.5 text-xs"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(event) =>
-                      onChange(
-                        event.target.checked
-                          ? [...selected, key]
-                          : selected.filter((item) => item !== key)
-                      )
-                    }
-                  />
-                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="capitalize">
-                    {key === "dumbbell" ? "dumbbells" : key}
-                  </span>
-                </label>
-              )
-            })}
-            {selected.length === 0 && (
-              <p className="generator-muted w-full text-xs">Bodyweight only</p>
-            )}
+          <div className="grid gap-3">
+            {groups.map(({ label, items }) => (
+              <fieldset key={label} className="min-w-0">
+                <legend className="section-label mb-1">{label}</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {items.map((key) => {
+                    const checked = selected.includes(key)
+                    const Icon = checked ? Check : Plus
+                    return (
+                      <label
+                        key={key}
+                        className="generator-choice min-h-11 gap-1.5 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(event) =>
+                            onChange(
+                              event.target.checked
+                                ? [...selected, key]
+                                : selected.filter((item) => item !== key)
+                            )
+                          }
+                        />
+                        <Icon
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="capitalize">
+                          {key === "dumbbell" ? "dumbbells" : key}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            ))}
+            <div>
+              <h3 className="section-label mb-1">Bodyweight</h3>
+              <p className="generator-muted text-xs">
+                {selected.length
+                  ? "Bodyweight exercises are available unless excluded in your request."
+                  : "Bodyweight only"}
+              </p>
+            </div>
           </div>
         )}
       </div>

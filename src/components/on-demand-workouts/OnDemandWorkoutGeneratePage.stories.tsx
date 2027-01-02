@@ -58,6 +58,17 @@ export const EquipmentCustomization: Story = {
   },
 }
 
+export const BandsAndKettlebells: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Resistance bands" })
+    )
+    await userEvent.click(canvas.getByRole("button", { name: "Customize (1)" }))
+    await userEvent.click(canvas.getByRole("checkbox", { name: "kettlebell" }))
+  },
+}
+
 export const Regenerate: Story = {
   args: {
     ...ProfileDefaults.args,

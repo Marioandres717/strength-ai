@@ -139,6 +139,113 @@ async function generate() {
 }
 
 describe("generation with real SQLite and the Anthropic boundary", () => {
+  it("uses the Smith squat cue and individual rest even if the model repeats straight sets", async () => {
+    const equipment = ["smith machine"]
+    const squat = context.insertExercise({
+      name: "Smith Machine Squat",
+      equipment,
+      movement: "squat",
+      primaryMuscles: ["quadriceps"],
+    })
+    const draft = output(squat.id)
+    draft.resolvedConstraints.equipment = equipment
+    draft.blocks[0].rounds = 2
+    draft.blocks[0].recoverySeconds = 75
+    draft.exercises[0].sets = 2
+    draft.exercises[0].coachNote = "Lower the bar to the front of your thighs."
+    parse.mockResolvedValue({ parsed_output: { result: draft } })
+    const result = await generateOnDemandWorkoutOperation(
+      context.db,
+      { ...input(), prompt: "Smith Machine Squat", equipment },
+      directory
+    )
+    if (result.status !== "saved" || !result.preview)
+      throw new Error(JSON.stringify(result))
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(result.preview.blocks).toMatchObject([
+      { rounds: 1, recoverySeconds: 0 },
+    ])
+    expect(result.preview.exercises[0].prescription).toMatchObject({
+      sets: 2,
+      restSeconds: 60,
+    })
+    expect(result.preview.exercises[0].prescription.coachNote).toContain(
+      "across your upper back"
+    )
+    expect(result.preview.exercises[0].prescription.coachNote).not.toContain(
+      "thighs"
+    )
+    expect(result.preview.estimatedDurationSeconds).toBe(456)
+  })
+
+  it("keeps band workouts and swaps load-free through logging and completion", async () => {
+    const equipment = ["resistance band"]
+    const band = context.insertExercise({
+      name: "Band Squat",
+      equipment,
+      movement: "squat",
+      primaryMuscles: ["quadriceps"],
+    })
+    context.insertExercise({
+      name: "Band Good Morning",
+      equipment,
+      movement: "hinge",
+      primaryMuscles: ["glutes"],
+    })
+    context.insertExercise({
+      name: "Bodyweight Squat",
+      equipment: ["bodyweight"],
+      movement: "squat",
+      primaryMuscles: ["quadriceps"],
+    })
+    const draft = output(band.id)
+    draft.resolvedConstraints.equipment = equipment
+    parse.mockResolvedValue({ parsed_output: { result: draft } })
+    const result = await generateOnDemandWorkoutOperation(
+      context.db,
+      { ...input(), prompt: "Bands only", equipment },
+      directory
+    )
+    if (result.status !== "saved" || !result.preview)
+      throw new Error(JSON.stringify(result))
+    const { preview } = result
+    const { prescription } = preview.exercises[0]
+    expect(prescription.loadKg).toBe(0)
+    expect(prescription.coachNote).toContain("band tension")
+    expect(Object.values(preview.alternatives).flat()).toEqual([])
+    const workoutLogId = crypto.randomUUID()
+    startWorkoutOperation(context.db, {
+      workoutLogId,
+      startedAt: new Date(Date.now() - 60000).toISOString(),
+      intent: "start",
+      source: {
+        kind: "on_demand_workout",
+        onDemandWorkoutId: preview.id,
+        onDemandWorkoutRevisionId: preview.revisionId,
+      },
+      onDemandWorkoutRunSnapshot: preview.snapshot,
+    })
+    const set = {
+      workoutLogId,
+      prescriptionRef: prescription.ref,
+      setNumber: 1,
+      weightKg: 0,
+      reps: 12,
+      rirActual: 3,
+      loggedAt: new Date(Date.now() - 30000),
+    }
+    expect(() => logSetOperation(context.db, { ...set, weightKg: 5 })).toThrow(
+      /band exercises/
+    )
+    logSetOperation(context.db, set)
+    expect(
+      completeSessionOperation(context.db, { workoutLogId }).progressionChanges
+    ).toEqual([])
+    expect(
+      workoutHistory(context.db).latest.get(band.id)?.sets[0]
+    ).toMatchObject({ weightKg: 0, reps: 12, rirActual: 3 })
+  })
+
   it.each([true, false])(
     "corrects a core mismatch once (success: %s) and replays without redispatch",
     async (success) => {

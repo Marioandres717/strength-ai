@@ -6,6 +6,7 @@ import { constraintsSchema } from "../src/types/on-demand-workout"
 import {
   exerciseTargetSchema,
   workoutBlockSchema,
+  type WorkoutBlock,
   workoutEffortSchema,
 } from "../src/types/workout-blocks"
 import {
@@ -1100,6 +1101,10 @@ async function chooseLocalExercises(
           format: block?.format,
           sets: p.sets,
           target: p.target,
+          ...(layout.fixed && {
+            restSeconds: p.restSeconds,
+            rirTarget: p.rirTarget,
+          }),
           choices: choices.map(({ name, equipment }) => ({ name, equipment })),
         }
       }),
@@ -1145,6 +1150,16 @@ async function chooseLocalExercises(
   }).result
 }
 
+// Straight sets already carry sets and rest on each exercise. Only paired
+// and circuit blocks have independent rounds and between-round recovery.
+function normalizeBlockTiming(blocks: WorkoutBlock[] | undefined) {
+  return blocks?.map((block) =>
+    block.format === "straight"
+      ? { ...block, rounds: 1, recoverySeconds: 0 }
+      : block
+  )
+}
+
 export async function generateOnDemandWorkout(
   input: GenerateOnDemandWorkoutInput,
   context: OnDemandWorkoutGenerationContext,
@@ -1159,7 +1174,8 @@ export async function generateOnDemandWorkout(
       const layout = planLocalLayout(input, context)
       if (
         layout &&
-        (layout.slots.length > 2 ||
+        (layout.fixed ||
+          layout.slots.length > 2 ||
           layout.slots.some((s) => s.choices.length > 1))
       ) {
         const result = await chooseLocalExercises(
@@ -1203,17 +1219,19 @@ export async function generateOnDemandWorkout(
         maxRetries: 0,
         timeout: 90000,
       })
+      const blocks = normalizeBlockTiming(draft.blocks)
       const result: OnDemandWorkoutOutput =
         draft.exercises.length === 0
           ? { status: "infeasible", reasoning: draft.reasoning }
           : {
               status: "workout",
               ...draft,
+              blocks,
               focus: context.constraints.focus,
               resolvedConstraints: context.constraints,
               estimatedDurationSeconds: generationWorkoutDuration(
                 draft.exercises,
-                draft.blocks,
+                blocks,
                 context
               ),
             }
@@ -1250,16 +1268,17 @@ export async function generateOnDemandWorkout(
       operation
     )
     const result = output.result
-    return result.status === "infeasible"
-      ? result
-      : {
-          ...result,
-          estimatedDurationSeconds: generationWorkoutDuration(
-            result.exercises,
-            result.blocks,
-            context
-          ),
-        }
+    if (result.status === "infeasible") return result
+    const blocks = normalizeBlockTiming(result.blocks)
+    return {
+      ...result,
+      blocks,
+      estimatedDurationSeconds: generationWorkoutDuration(
+        result.exercises,
+        blocks,
+        context
+      ),
+    }
   } catch (error) {
     const wrapped =
       error instanceof AICallError

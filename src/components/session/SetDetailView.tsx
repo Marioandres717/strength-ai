@@ -1,3 +1,4 @@
+import { isBand } from "../../../lib/onDemandEquipment"
 import { ArrowRight, ChevronLeft, Clock, History, Zap } from "lucide-react"
 import type { SessionExercise } from "../../types/session"
 import { SpinnerInput } from "./SpinnerInput"
@@ -44,6 +45,7 @@ export function SetDetailView({
   onComplete,
 }: SetDetailViewProps) {
   const { prescription: planned, priorPerformance } = exercise
+  const band = isBand(exercise.exercise.equipment)
   const isLastSet =
     setNumber >= totalSets && exerciseIndex === totalExercises - 1
 
@@ -89,11 +91,19 @@ export function SetDetailView({
                   Last Session Performance
                 </h3>
                 <p className="flex flex-wrap items-baseline gap-x-2 text-xl font-extrabold tracking-tight tabular-nums">
-                  <span>{displayWeight(priorPerformance.weightKg, units)}</span>
-                  <span className="text-xs font-semibold text-zinc-400">
-                    {units}
-                  </span>
-                  <span className="text-sm font-normal text-zinc-400">×</span>
+                  {!band && (
+                    <>
+                      <span>
+                        {displayWeight(priorPerformance.weightKg, units)}
+                      </span>
+                      <span className="text-xs font-semibold text-zinc-400">
+                        {units}
+                      </span>
+                      <span className="text-sm font-normal text-zinc-400">
+                        ×
+                      </span>
+                    </>
+                  )}
                   <span>{priorPerformance.reps}</span>
                   <span className="text-xs font-semibold text-zinc-400">
                     reps
@@ -154,16 +164,18 @@ export function SetDetailView({
                 Working Set
               </span>
             </div>
-            <SpinnerInput
-              label="Weight"
-              value={inputWeight}
-              step={units === "lbs" ? 5 : 2.5}
-              min={0}
-              max={units === "lbs" ? 1100 : 500}
-              unit={units}
-              hint={`${displayWeight(planned.loadKg, units)} ${units} target`}
-              onChange={onWeightChange}
-            />
+            {!band && (
+              <SpinnerInput
+                label="Weight"
+                value={inputWeight}
+                step={units === "lbs" ? 5 : 2.5}
+                min={0}
+                max={units === "lbs" ? 1100 : 500}
+                unit={units}
+                hint={`${displayWeight(planned.loadKg, units)} ${units} target`}
+                onChange={onWeightChange}
+              />
+            )}
             <SpinnerInput
               label="Reps"
               value={inputReps}

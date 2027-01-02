@@ -1,3 +1,9 @@
+import { namedStraightLayout } from "./onDemandWorkoutLayout"
+import {
+  equipmentCue,
+  hasNoExternalLoad,
+  techniqueCues,
+} from "./onDemandEquipment"
 import { createHash, randomUUID } from "node:crypto"
 import { and, desc, eq, isNull } from "drizzle-orm"
 import {
@@ -10,6 +16,7 @@ import {
 import type { OnDemandWorkoutOutput } from "./ai"
 import {
   buildOnDemandWorkoutUserMessage,
+  onDemandInputCharacters,
   ON_DEMAND_WORKOUT_GENERATION_PROMPT,
 } from "./prompts"
 import {
@@ -180,6 +187,9 @@ function hardInfeasibilityReason(
     context.constraints.effort !== undefined
   )
   if (errors.length) return errors.join(" ")
+  const fixed = namedStraightLayout(input, context)
+  if (fixed && fixed.duration > limit)
+    return `These straight sets need ${Math.ceil(fixed.duration / 60)} minutes including warmup, rest and equipment changes. Increase the time or remove an exercise.`
   if (!eligibleSelection(input, context.library).length)
     return "No exercises in the available library fit the equipment, soreness, and exercise restrictions."
 }
@@ -364,6 +374,8 @@ export function buildGenerationContext(
     .filter((e) => Object.hasOwn(onDemandWorkoutLoadEstimates, e.name))
   const vocabulary = new Set(catalog.flatMap((e) => e.equipment))
   const parsed = parseOnDemandWorkoutPrompt(input.prompt)
+  const tweakEquipment = parseOnDemandWorkoutPrompt(input.tweak ?? "").equipment
+  if (tweakEquipment) parsed.equipment = tweakEquipment
   const availableEquipment = [
     ...new Set(input.equipment ?? parsed.equipment ?? profile?.equipment ?? []),
   ].sort()
@@ -464,7 +476,7 @@ export function buildGenerationContext(
     Object.fromEntries(
       library.map((e) => [
         e.id,
-        e.equipment.length === 0
+        hasNoExternalLoad(e.equipment)
           ? { loadKg: 0, loadBasis: "bodyweight", loadHistoryAt: null }
           : suggestLoad({
               baselineKg: onDemandWorkoutLoadEstimates[e.name],
@@ -478,7 +490,7 @@ export function buildGenerationContext(
   for (const entry of library) {
     const prior = history.latest.get(entry.id),
       baseline = baselines[entry.id]
-    if (!prior || !baseline || entry.equipment.length === 0) continue
+    if (!prior || !baseline || hasNoExternalLoad(entry.equipment)) continue
     const weights = prior.sets.map((s) => s.weightKg).sort((a, b) => a - b),
       middle = Math.floor(weights.length / 2)
     baseline.targetHistory = {
@@ -558,10 +570,9 @@ export function buildGenerationContext(
   }
   // Prioritize constraints and the eligible catalog over older advisory history.
   const exceedsBudget = () =>
-    (buildOnDemandWorkoutUserMessage(input, context).length +
-      ON_DEMAND_WORKOUT_GENERATION_PROMPT.length) /
-      3 >
-    8000
+    buildOnDemandWorkoutUserMessage(input, context).length +
+      ON_DEMAND_WORKOUT_GENERATION_PROMPT.length >
+    onDemandInputCharacters
   while (exceedsBudget() && context.recentHistory.length)
     context.recentHistory.pop()
   if (exceedsBudget())
@@ -684,11 +695,10 @@ export function finalizeGenerationReceipt(
                   }
                 : null,
             })
+      const cue = techniqueCues.get(libraryEntry.name) ?? e.coachNote
       const instructions = [
-        ...(libraryEntry.equipment.includes("dumbbell")
-          ? ["Enter the weight of one dumbbell."]
-          : []),
-        ...(blocks && libraryEntry.unilateral
+        equipmentCue(libraryEntry.equipment),
+        ...(libraryEntry.unilateral
           ? [
               e.target?.kind === "duration"
                 ? "Hold for the target time on each side."
@@ -697,7 +707,9 @@ export function finalizeGenerationReceipt(
                   : "Reps are per side.",
             ]
           : []),
-      ].join(" ")
+      ]
+        .filter(Boolean)
+        .join(" ")
       return {
         ...e,
         target: blocks ? e.target : undefined,
@@ -709,8 +721,8 @@ export function finalizeGenerationReceipt(
           : null,
         movement: libraryEntry.movement,
         coachNote: instructions
-          ? `${e.coachNote.slice(0, 399 - instructions.length)} ${instructions}`
-          : e.coachNote,
+          ? `${cue.slice(0, 399 - instructions.length)} ${instructions}`
+          : cue,
       }
     })
     const orderedExercises = blocks

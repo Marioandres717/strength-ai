@@ -3,7 +3,10 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 import { exercises } from "../data/exercises"
 import { createWorkoutTestDb } from "../src/test/workoutDb"
 import { seedExercises } from "./seed"
-import { buildGenerationContext } from "./onDemandWorkoutGeneration.server"
+import {
+  buildGenerationContext,
+  generateOnDemandWorkoutWithReconsideration,
+} from "./onDemandWorkoutGeneration.server"
 import { planLocalLayout } from "./onDemandWorkoutLayout"
 import {
   generationWorkoutDuration,
@@ -43,6 +46,8 @@ it.each([
   ["Hardcore chest, biceps and abs", 90],
   ["Intense, 25 minutes", 25],
   ["Bodyweight only", 45],
+  ["Kettlebells only", 30],
+  ["Resistance bands only", 30],
 ] as const)(
   "preserves coverage and timing across local choices for %s",
   (prompt, minutes) => {
@@ -120,6 +125,56 @@ it("gives a heavy pull its own recovery in a compact barbell gym", () => {
   expect(plan?.slots[1].choices[0].name).toBe("Barbell Row")
   expect(plan?.blocks[0].format).toBe("straight")
   expect(plan?.duration).toBeLessThanOrEqual(1800)
+})
+
+it.each([
+  ["Kettlebells only", "kettlebell", 2145],
+  ["Bands only", "resistance band", 1905],
+] as const)(
+  "checks the entire %s list against the budget before dispatch",
+  async (restriction, key, seconds) => {
+    const names = exercises
+      .filter((e) => e.equipment.includes(key))
+      .map((e) => e.name)
+    const prompt =
+      restriction +
+      ". Straight sets, 2 sets per exercise, 8-10 reps, 2 RIR, 75 seconds rest. " +
+      names.join(", ") +
+      "."
+    const { input, context, plan } = setup(prompt, 30)
+    expect(plan).toBeUndefined()
+    const result = await generateOnDemandWorkoutWithReconsideration(
+      input,
+      context
+    )
+    expect(result.status).toBe("infeasible")
+    expect(result.reasoning).toContain(Math.ceil(seconds / 60) + " minutes")
+    const longer = setup(prompt, 45).plan
+    expect(longer?.duration).toBe(seconds)
+    expect(longer?.slots.map((s) => s.choices[0].name)).toEqual(names)
+    expect(longer?.blocks).toMatchObject([
+      { format: "straight", rounds: 1, recoverySeconds: 0 },
+    ])
+    for (const slot of longer?.slots ?? [])
+      expect(slot.prescription).toMatchObject({
+        sets: 2,
+        restSeconds: 75,
+        repRange: "8-10",
+        rirTarget: 2,
+      })
+  }
+)
+
+it("keeps named exercises in a straight block when only the set count is specified", () => {
+  const { plan } = setup(
+    "Perform these two exercises in one straight block, one round with two sets per exercise. Trap Bar Deadlift, Trap Bar Shrug.",
+    30
+  )
+  expect(plan?.slots.map((s) => s.choices.map((e) => e.name))).toEqual([
+    ["Trap Bar Deadlift"],
+    ["Trap Bar Shrug"],
+  ])
+  expect(plan?.slots.map((s) => s.prescription.sets)).toEqual([2, 2])
 })
 
 it("leaves custom set counts and explicit techniques to the full schema", () => {

@@ -76,3 +76,13 @@ try {
 ```
 
 Each effort case seeds an isolated database and exercises generation through saving the preview. The log includes movements, block formats, recovery, set counts, estimated duration and rationale. The optional existing-receipt test runs only if `OLLAMA_RECEIPT_PATH` points to a suitable local receipt.
+
+### Equipment checks
+
+Run the equipment suite separately from the cold-start evaluation. It uses isolated SQLite databases and temporary receipt directories.
+
+```powershell
+pnpm exec cross-env AI_PROVIDER=ollama RUN_OLLAMA_EQUIPMENT=1 pnpm test run lib/onDemandEquipment.live.test.ts
+```
+
+The suite checks named exercise lists, restricted workouts, swap eligibility, coaching cues and straight-set timing. Two deliberately over-budget lists must return a time estimate before dispatch, without consuming a generation attempt. The same lists must save with a longer time budget or shorter prescribed sets.
