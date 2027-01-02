@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "../../test/utils"
 import type {
   GenerateOnDemandWorkoutInput,
@@ -178,6 +178,28 @@ describe("on-demand request status", () => {
         units: "kg",
       },
     })
+  })
+
+  it("offers home presets and individual gym machines", async () => {
+    render(<OnDemandWorkoutGeneratePage />)
+    await screen.findByRole("heading", { name: "Recent requests" })
+    const button = (name: string) => screen.getByRole("button", { name })
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "What do you want to train?" }),
+      { target: { value: "Kettlebells only" } }
+    )
+    expect(button("Kettlebells")).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(button("Resistance bands"))
+    fireEvent.click(button("Customize (1)"))
+    expect(
+      screen.getByRole("checkbox", { name: "resistance band" })
+    ).toBeChecked()
+    fireEvent.click(button("Full Gym"))
+    expect(
+      screen.getByRole("checkbox", { name: "smith machine" })
+    ).toBeChecked()
+    fireEvent.click(button("Bodyweight"))
+    expect(button("Customize (0)")).toBeVisible()
   })
 
   it("customizes the Minimal preset and retains manual equipment across prompt edits", async () => {

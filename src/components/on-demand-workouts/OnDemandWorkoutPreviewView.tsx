@@ -1,4 +1,5 @@
-﻿import { useState } from "react"
+import { isBand } from "../../../lib/onDemandEquipment"
+import { useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import {
@@ -469,9 +470,11 @@ function StructuredMovement({
         </div>
         <span className="preview-accent shrink-0 text-right text-xs font-bold tabular-nums">
           {!timed &&
-            (prescription.loadBasis === "bodyweight"
-              ? "Bodyweight"
-              : formatWeight(prescription.loadKg, preview.units))}
+            (isBand(exercise.equipment)
+              ? "Band"
+              : prescription.loadBasis === "bodyweight"
+                ? "Bodyweight"
+                : formatWeight(prescription.loadKg, preview.units))}
         </span>
       </div>
       <details>
@@ -497,9 +500,13 @@ function LegacyPreviewMovement({
 }: MovementProps & { number: number }) {
   const { exercise, prescription } = entry
   const timed = prescription.target?.kind === "duration"
-  const weight = formatWeight(prescription.loadKg, actions.preview.units)
+  const weight = isBand(exercise.equipment)
+    ? "Band"
+    : formatWeight(prescription.loadKg, actions.preview.units)
   let loadSource = "Conservative starting estimate. Adjust as needed."
-  if (prescription.loadBasis === "history") {
+  if (isBand(exercise.equipment))
+    loadSource = "Choose tension to match the target RIR."
+  else if (prescription.loadBasis === "history") {
     loadSource = prescription.loadHistoryAt
       ? `History: ${new Date(prescription.loadHistoryAt).toLocaleDateString()}`
       : "Based on your workout history"

@@ -1,3 +1,7 @@
+import {
+  exclusiveEquipment,
+  type ExclusiveEquipment,
+} from "../../lib/onDemandEquipment"
 import { z } from "zod"
 import type {
   ExerciseInfo,
@@ -49,7 +53,7 @@ export type GenerateOnDemandWorkoutInput = z.infer<
 
 export interface OnDemandWorkoutGenerationContext {
   selectionPolicyVersion?: 1 | 2
-  requiredEquipment?: "dumbbell"
+  requiredEquipment?: ExclusiveEquipment
   validationErrors?: string[]
   previousPrescription?: {
     exercises: {
@@ -254,13 +258,14 @@ export function parseOnDemandWorkoutPrompt(prompt: string): {
   equipment?: string[]
 } {
   const match = /\b(\d{2,3})\s*(?:min(?:ute)?s?)\b/i.exec(prompt)
+  const only = exclusiveEquipment(prompt)
   const minutes = match ? Number(match[1]) : undefined
   return {
     ...(minutes !== undefined && minutes >= 10 && minutes <= 120
       ? { timeMinutes: minutes }
       : {}),
-    ...(/\bdumbbells?\s+only\b/i.test(prompt)
-      ? { equipment: ["dumbbell"] }
+    ...(only
+      ? { equipment: [only] }
       : /\b(?:bodyweight only|(?:with|using|have) no equipment)\b|\bno equipment(?=\s*(?:[,.;!?]|$))/i.test(
             prompt
           )

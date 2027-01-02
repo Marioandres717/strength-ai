@@ -1,3 +1,4 @@
+import { isBand } from "../../../lib/onDemandEquipment"
 import { ArrowRight, CircleCheck, Clock, Zap } from "lucide-react"
 import { prescriptionId } from "../../types/session"
 import type { LoggedSet, SessionExercise } from "../../stores/sessionStore"
@@ -99,7 +100,9 @@ export function ExecutionView({
               <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
                 <dt className="workout-label">Target Load</dt>
                 <dd className="text-lg font-bold tabular-nums">
-                  {formatWeight(nextExercise.prescription.loadKg, units)}
+                  {isBand(nextExercise.exercise.equipment)
+                    ? "Band"
+                    : formatWeight(nextExercise.prescription.loadKg, units)}
                 </dd>
               </div>
               <div className="workout-tile workout-stepper flex min-w-0 flex-col-reverse items-center justify-center p-2 text-center">
@@ -166,8 +169,10 @@ export function ExecutionView({
               <h3 className="workout-label">Upcoming Set {nextSetNumber}</h3>
               <p className="text-xs text-zinc-300">
                 <strong>{nextExercise.exercise.name}</strong> ·{" "}
-                {formatWeight(nextExercise.prescription.loadKg, units)} ·{" "}
-                {nextExercise.prescription.repRange} reps
+                {isBand(nextExercise.exercise.equipment)
+                  ? "Band"
+                  : formatWeight(nextExercise.prescription.loadKg, units)}{" "}
+                · {nextExercise.prescription.repRange} reps
               </p>
             </section>
           )}

@@ -1,3 +1,4 @@
+import { isBand } from "../../../lib/onDemandEquipment"
 import {
   ArrowRight,
   Check,
@@ -49,6 +50,7 @@ function targetText(exercise: SessionExercise): string {
 }
 
 function loadText(exercise: SessionExercise, units: WeightUnit): string {
+  if (isBand(exercise.exercise.equipment)) return "Band"
   return isBodyweight(exercise)
     ? "Bodyweight"
     : formatWeight(exercise.prescription.loadKg, units)
@@ -417,7 +419,8 @@ export function StructuredSetView({
             {priorPerformance && (
               <p className="workout-card p-3 text-xs text-zinc-300">
                 <strong>Last session</strong> ·{" "}
-                {formatWeight(priorPerformance.weightKg, units)} ×{" "}
+                {!isBand(exercise.exercise.equipment) &&
+                  `${formatWeight(priorPerformance.weightKg, units)} × `}
                 {priorPerformance.reps} reps
                 {priorPerformance.rirActual != null &&
                   ` · ${priorPerformance.rirActual} RIR`}

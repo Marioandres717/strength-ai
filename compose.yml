@@ -7,6 +7,7 @@ services:
       - .env
     environment:
       DATABASE_PATH: /data/strength.db
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-${OLLAMA_BASE_URL:-http://host.docker.internal:11434}}
       BACKUP_DIR: /backups
       BACKUP_RETENTION: 30
     ports:

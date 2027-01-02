@@ -451,7 +451,18 @@ export function OnDemandWorkoutGenerator({
                   aria-describedby="generator-tweak-description"
                   className="generator-input"
                   value={tweak}
-                  onChange={(event) => setTweak(event.target.value)}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setTweak(next)
+                    if (!equipmentOverridden) {
+                      const parsed = parseOnDemandWorkoutPrompt(next)
+                      setEquipment(
+                        parsed.equipment ??
+                          parseOnDemandWorkoutPrompt(prompt).equipment ??
+                          defaults?.equipment ?? ["dumbbell"]
+                      )
+                    }
+                  }}
                 />
                 <FieldDescription
                   id="generator-tweak-description"

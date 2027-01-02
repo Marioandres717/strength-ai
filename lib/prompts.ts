@@ -305,8 +305,8 @@ const ON_DEMAND_VARIETY_GUIDANCE = `For open-ended exercise choices, prefer an e
 
 const ON_DEMAND_PROGRAMMING_GUIDANCE = `When programming is provided, apply its effort, readiness, sets, RIR and format rules. Keep effort independent of focus and energy. Easy uses lower-volume straight sets and comfortable recovery. Moderate uses balanced sets. Hard and Intense prioritize a heavy straight opening with separate recovery, then practical accessory pairings. Use circuits for compatible accessory work and add a short finisher to Hard sessions when appropriate. At advanced Intense effort and 75–90 minutes, aim for multiple accessory supersets and a closing challenge when feasible. A core circuit is a suitable closing challenge. Low energy calls for fewer sets, comfortable reserves, and simpler structure. In short sessions use a compact selection and preserve challenging RIR where readiness allows. Explain what was changed and why. Honor named movements, exact set counts and explicit technique restrictions over programming preferences.
 Strength favors lower-rep compounds and longer rest. Hypertrophy favors repeatable moderate reps and direct accessory work. Mixed uses a compound opening and moderate-rep accessories. Cover each requested group with dedicated work; a secondary muscle tag alone is insufficient. For lower body, open Hard or Intense with a squat or leg press and program a distinct hinge in straight sets. In longer gym sessions add direct quad, hamstring and glute work using different movements. Pair lower-body accessories, keeping heavy squats and deadlifts separate. A wall sit or calf challenge can finish an Intense leg session. A short dumbbell-only leg session can use a dumbbell squat and Romanian deadlift, then accessories if time allows.
-Use ordered blocks with a unique short ID and consecutive, zero-based orderIndex. Supply a meaningful title, purpose, format, exerciseIds in execution order, rounds, transitionSeconds and recoverySeconds. Place each exercise in exactly one block. Straight blocks use individual exercise sets and restSeconds; use 1 for rounds and 0 for unused block recovery. A superset has two stations; a circuit has three or four. Set every station's sets equal to rounds. Schedule at least 30 seconds of recovery between rounds. Avoid pairing two demanding lifts or requiring awkward equipment changes. Finishers use straight or paired sets.
-Every prescription needs a target matching its catalog measurement (reps by default). For reps, give kind reps with min and max matching repRange. For time, give kind duration with minSeconds and maxSeconds; use repRange "1-1", loadKg 0 and rirTarget 0. Include concrete coaching cues and describe a unilateral prescription per side. Use the supplied maxLoadKg or less; load is kg and dumbbell load is per dumbbell.`
+Use ordered blocks with a unique short ID and consecutive, zero-based orderIndex. Supply a meaningful title, purpose, format, exerciseIds in execution order, rounds, transitionSeconds and recoverySeconds. Place each exercise in exactly one block. Straight blocks use individual exercise sets and restSeconds; use 1 for rounds and 0 for unused block recovery. Only supersets (two stations) and circuits (three or four stations) use repeated rounds. For those formats match each station's sets to rounds and allow at least 30 seconds of recovery between rounds. Avoid pairing two demanding lifts or requiring awkward equipment changes. Finishers use straight or paired sets.
+Every prescription needs a target matching its catalog measurement (reps by default). For reps, give kind reps with min and max matching repRange. For time, give kind duration with minSeconds and maxSeconds; use repRange "1-1", loadKg 0 and rirTarget 0. Include concrete coaching cues and describe a unilateral prescription per side. Use the supplied maxLoadKg or less; load is kg and dumbbell load is per dumbbell. Use one kettlebell. For resistance bands use loadKg 0 and cue tension by RIR without weight targets. Smith machine and landmine loads are added plates only.`
 
 function generationPrompt(structured: boolean) {
   return `You are a conservative strength coach. Generate exactly ONE independent workout, never a program or week.
@@ -333,13 +333,16 @@ export const ON_DEMAND_WORKOUT_RECONSIDERATION_PROMPT =
   reconsiderationPrompt(true)
 export const FLAT_WORKOUT_RECONSIDERATION_PROMPT = reconsiderationPrompt(false)
 
+// Estimate three characters per token for the 8,000-token input budget.
+export const onDemandInputCharacters = 8000 * 3
+
 export function buildOnDemandWorkoutUserMessage(
   input: GenerateOnDemandWorkoutInput,
   context: OnDemandWorkoutGenerationContext
 ): string {
   if (context.constraints.effort) {
     const { baselines, library, ...rest } = context
-    return JSON.stringify({
+    const message = {
       prompt: input.prompt,
       tweak: input.tweak ?? null,
       ...rest,
@@ -363,6 +366,47 @@ export function buildOnDemandWorkoutUserMessage(
           ...(unilateral ? { unilateral } : {}),
           maxLoadKg: baselines[id]?.loadKg,
         })
+      ),
+    }
+    // Keep full-gym requests within the same input budget without dropping eligible lifts.
+    const verbose = JSON.stringify(message)
+    if (
+      verbose.length + ON_DEMAND_WORKOUT_GENERATION_PROMPT.length <=
+      onDemandInputCharacters
+    )
+      return verbose
+    return JSON.stringify({
+      ...message,
+      libraryColumns: [
+        "id",
+        "name",
+        "movement",
+        "primaryMuscles",
+        "equipment",
+        "maxLoadKg",
+        "measurement (default reps)",
+        "unilateral (default false)",
+      ],
+      library: message.library.map(
+        ({
+          id,
+          name,
+          movement,
+          primaryMuscles,
+          equipment,
+          maxLoadKg,
+          measurement,
+          unilateral,
+        }) => [
+          id,
+          name,
+          movement,
+          primaryMuscles,
+          equipment,
+          maxLoadKg,
+          ...(measurement || unilateral ? [measurement ?? "reps"] : []),
+          ...(unilateral ? [true] : []),
+        ]
       ),
     })
   }

@@ -1,3 +1,7 @@
+import {
+  exclusiveEquipment,
+  type ExclusiveEquipment,
+} from "./onDemandEquipment"
 import type { ExerciseInfo } from "../src/types/session"
 import type {
   GenerateOnDemandWorkoutInput,
@@ -39,7 +43,8 @@ const legacyMovementPatterns = [
     label: "horizontal press",
     request: /\bhorizontal press(?:es)?\b/i,
     movement: "push",
-    names: /\b(?:bench press|floor press|push-ups?)\b/i,
+    names:
+      /\b(?:bench press|floor press|chest press)\b|^(?:diamond )?push-ups?$/i,
   },
   {
     label: "row",
@@ -133,14 +138,10 @@ function excludedMovements(
 export function resolveRequiredEquipment(
   input: GenerateOnDemandWorkoutInput,
   equipment: readonly string[]
-): "dumbbell" | undefined {
-  if (equipment.length !== 1 || equipment[0] !== "dumbbell") return
-  if (
-    /\b(?:dumbbells?[- ]only|only dumbbells?|use (?:a )?dumbbells? for (?:every|each|all) exercise(?:s)?)\b/i.test(
-      `${input.prompt}. ${input.tweak ?? ""}`
-    )
-  )
-    return "dumbbell"
+): ExclusiveEquipment | undefined {
+  const only =
+    exclusiveEquipment(input.tweak ?? "") ?? exclusiveEquipment(input.prompt)
+  return equipment.length === 1 && equipment[0] === only ? only : undefined
 }
 
 export function usesRequiredEquipment(
@@ -183,7 +184,7 @@ function recognized(
       if (
         structured &&
         !soreness &&
-        /^(?:-supported|\s+(?:curls?|extensions?|pushdowns?|flies|fly)\b)/.test(
+        /^(?:-supported|\s+(?:curls?|extensions?|pushdowns?|kickbacks?|flies|fly)\b)/.test(
           suffix
         )
       )
@@ -396,8 +397,15 @@ export function excludedEquipment(
   const aliases: Record<string, string> = {
     "cable machine": "cables?|cable machines?",
     bodyweight: "body[ -]?weight",
+    "resistance band": "(?:resistance[ -])?bands?",
   }
+  const skipMachines = clauses.some((clause) =>
+    /\b(?:no|without|avoid|exclude|skip|never|don't use|do not use) (?:any |all )?machines?\b/.test(
+      clause
+    )
+  )
   return equipment.filter((key) => {
+    if (skipMachines && key.endsWith(" machine")) return true
     const term =
       aliases[key] ?? `${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?`
     const equipmentMention = new RegExp(
@@ -518,7 +526,7 @@ export function validateSelection(
         !usesRequiredEquipment(policy.requiredEquipment, entry.exercise)
       )
         errors.push(
-          `${entry.exercise.name} does not use the requested dumbbell-only equipment.`
+          `${entry.exercise.name} does not use the requested ${policy.requiredEquipment}-only equipment.`
         )
       const blocked = [...new Set([...sore, ...excluded])].filter((group) =>
         matches(entry.exercise!, group)

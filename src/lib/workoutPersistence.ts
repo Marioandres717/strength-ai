@@ -1,3 +1,4 @@
+import { isBand } from "../../lib/onDemandEquipment"
 import { saveFeedbackFn } from "../functions/saveFeedback"
 import type {
   SessionRun,
@@ -164,7 +165,11 @@ async function refreshLocalLoads(
   const runs = await repositoryAll<LocalRun>("runs"),
     sets = await repositoryAll<LocalSet>("sets")
   const exercises = preview.exercises.map((entry) => {
-    if (entry.prescription.target?.kind === "duration") return entry
+    if (
+      entry.prescription.target?.kind === "duration" ||
+      isBand(entry.exercise.equipment)
+    )
+      return entry
     const exId = entry.exercise.id
     const local = runs
       .filter(
