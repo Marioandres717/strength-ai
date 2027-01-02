@@ -43,7 +43,8 @@ const legacyMovementPatterns = [
     label: "horizontal press",
     request: /\bhorizontal press(?:es)?\b/i,
     movement: "push",
-    names: /\b(?:bench press|floor press|push-ups?)\b/i,
+    names:
+      /\b(?:bench press|floor press|chest press)\b|^(?:diamond )?push-ups?$/i,
   },
   {
     label: "row",

@@ -50,13 +50,13 @@ export function namedStraightLayout(
   const reps = /\b(\d+)\s*[-–]\s*(\d+)\s+reps?\b/i.exec(input.prompt)
   const rest = /\b(\d+)\s*(?:s|seconds?)\s+rest\b/i.exec(input.prompt)
   const rir = /\b(\d+)\s+rir\b/i.exec(input.prompt)
-  // Leave unsupported targets (e.g. timed rests in minutes) to the full schema.
-  if (
-    (!reps && /\breps?\b/i.test(input.prompt)) ||
-    (!rest && /\b(?:rest|recovery)\b/i.test(input.prompt)) ||
-    (!rir && /\b(?:rir|rpe)\b/i.test(input.prompt))
-  )
-    return
+  // The fixed layout can represent only one shared prescription. Leave
+  // overrides and unsupported target formats to the full schema.
+  let remaining = input.prompt
+  for (const target of [reps, rest, rir]) {
+    if (target) remaining = remaining.replace(target[0], "")
+  }
+  if (/\b(?:reps?|rest|recovery|rir|rpe)\b/i.test(remaining)) return
   const heavy = policy.demanding && !policy.lowEnergy
   const max = reps
     ? Number(reps[2])

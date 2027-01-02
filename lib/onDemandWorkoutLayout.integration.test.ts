@@ -7,14 +7,17 @@ import {
   buildGenerationContext,
   generateOnDemandWorkoutWithReconsideration,
 } from "./onDemandWorkoutGeneration.server"
-import { planLocalLayout } from "./onDemandWorkoutLayout"
+import { namedStraightLayout, planLocalLayout } from "./onDemandWorkoutLayout"
 import {
   generationWorkoutDuration,
   isCompound,
   validateWorkoutProgramming,
 } from "./onDemandWorkoutProgramming"
 import { buildWorkoutSequence } from "./workoutSequence"
-import { validateSelection } from "./onDemandSelectionPolicy"
+import {
+  selectionAvailabilityErrors,
+  validateSelection,
+} from "./onDemandSelectionPolicy"
 
 let db: ReturnType<typeof createWorkoutTestDb>
 beforeEach(() => {
@@ -22,6 +25,82 @@ beforeEach(() => {
   seedExercises(db.db)
 })
 afterEach(() => db.close())
+
+function straightRequest(override = "") {
+  const input = {
+    requestId: crypto.randomUUID(),
+    prompt: [
+      "Straight sets, 2 sets per exercise, 8-10 reps, 2 RIR, 75 seconds rest.",
+      override,
+      "Kettlebell Goblet Squat, Kettlebell Romanian Deadlift.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    equipment: ["kettlebell"],
+    timeMinutes: 30,
+    effort: "moderate" as const,
+    experience: "intermediate" as const,
+  }
+  return { input, context: buildGenerationContext(db.db, input) }
+}
+
+it.each([
+  "Do 15-20 reps for the second exercise.",
+  "Rest 120 seconds after the second exercise.",
+  "Use 3 RIR for the second exercise.",
+  "Do 15 reps for the second exercise.",
+])(
+  "leaves per-exercise overrides to the full prescription path: %s",
+  (override) => {
+    const { input, context } = straightRequest(override)
+    expect(namedStraightLayout(input, context)).toBeUndefined()
+    expect(planLocalLayout(input, context)).toBeUndefined()
+  }
+)
+
+it("keeps a uniform straight-set prescription on the fixed path", () => {
+  const { input, context } = straightRequest()
+  const plan = namedStraightLayout(input, context)
+  const target = { repRange: "8-10", restSeconds: 75, rirTarget: 2, sets: 2 }
+  expect(plan?.slots.map((slot) => slot.prescription)).toMatchObject([
+    target,
+    target,
+  ])
+})
+
+it.each([
+  ["Machine Chest Press", ["chest press machine"], true],
+  ["Pike Push-Ups", [], false],
+  ["Diamond Push-Ups", [], true],
+  ["Push-Ups", [], true],
+] as const)(
+  "classifies %s for a horizontal press",
+  (name, equipment, horizontal) => {
+    const input = {
+      requestId: crypto.randomUUID(),
+      prompt: equipment.length
+        ? "No bodyweight. Include a horizontal press."
+        : "Include a horizontal press.",
+      equipment: [...equipment],
+      experience: "intermediate" as const,
+    }
+    const context = buildGenerationContext(db.db, input)
+    const entry = context.library.find((e) => e.name === name)
+    if (!entry) throw new Error("Missing " + name)
+    expect(selectionAvailabilityErrors(input, context.library, true)).toEqual(
+      []
+    )
+    const errors = validateSelection(
+      input,
+      context.library,
+      [{ exerciseId: entry.id, sets: 2 }],
+      context
+    )
+    expect(errors).toEqual(
+      horizontal ? [] : ["Missing requested movement: horizontal press."]
+    )
+  }
+)
 
 function setup(prompt: string, timeMinutes = 75) {
   const input = {
